@@ -13,6 +13,7 @@ from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
 from . import devices,custom
 from .remote_state import RemoteState
+from .labels import decorate as display_labels
 from homeassistant.helpers.storage import Store
 from .composite import entities as legacy_entities, slot_payload as legacy_payload, plan as legacy_plan, validate_mapping as legacy_validate
 
@@ -27,10 +28,10 @@ def response_payload(hass,entry,user,request):
         try:slot=int(query.get("slot",1))
         except (ValueError,TypeError):slot=1
         data["slots"]=[s for s in data["slots"] if s["slot"]==slot]
-        keep={"key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","state_source","role"}
+        keep={"key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","display_requested_value","state_source","role"}
         for s in data["slots"]:
             s["controls"]=[{k:v for k,v in c.items() if k in keep} for c in s.get("controls",[])]
-    return data
+    return display_labels(data)
 
 async def async_setup(hass,config):
     from .panel import async_setup_panel

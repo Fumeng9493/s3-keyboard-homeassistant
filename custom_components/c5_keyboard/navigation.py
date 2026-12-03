@@ -17,8 +17,10 @@ class NavigationSchema(vol.Schema):
         super().__init__(fields)
     def __call__(self,data):
         if isinstance(data,dict) and data.get('_nav') in ('back','devices'):return {'_nav':data['_nav']}
-        values=dict(data);values.pop('_nav',None)
-        return self.forward(values)
+        values=dict(data);values.pop('_nav',None);stay=values.pop('_save_stay',False)
+        result=self.forward(values)
+        if stay:result['_save_stay']=True
+        return result
 
 class NavigationMixin:
     _context_attributes=('_values','_current','_todo','_custom','_count','_editing','_features','_origin','_pending_slot','_selected_slot')
@@ -60,7 +62,30 @@ def navigable(method):
     async def wrapped(self,user_input=None):
         if isinstance(user_input,dict) and user_input.get('_nav') in ('back','devices'):
             return await self._navigate_back(user_input['_nav'])
+        stay=isinstance(user_input,dict) and user_input.get('_save_stay') is True
+        if stay:user_input={k:v for k,v in user_input.items() if k!='_save_stay'}
         history=getattr(self,'_nav_history',[])
+        previous=list(history);context=self._nav_state()
         if history and user_input is not None:history[-1]['inputs']=deepcopy(user_input)
-        return await method(self,user_input)
+        result=await method(self,user_input)
+        # Commit complete edits without ending the flow or navigating away.
+        # Multi-step creation still advances until its mapping is complete.
+        if stay and previous and result.get('step_id') in ('devices','device') and not result.get('errors') and previous[-1]['result'].get('type')=='form':
+            self.hass.config_entries.async_update_entry(self.config_entry,options=deepcopy(self._draft))
+            for key,value in context.items():setattr(self,key,deepcopy(value))
+            self._values=deepcopy(self._draft);self._current=deepcopy(self._draft)
+            step=previous[-1]['result']['step_id']
+            slot=int(user_input['slot']) if step=='identity' else getattr(self,'_pending_slot',None) if step in ('add','mapping','control','feature') else None
+            if slot:
+                self._selected_slot=slot;self._origin=slot
+                for frame in previous:
+                    if '_selected_slot' in frame['state']:frame['state']['_selected_slot']=slot
+                    if frame['result'].get('step_id')=='add':frame['result']=dict(frame['result'],step_id='edit_device');frame['state']['_origin']=slot;frame['state']['_selected_slot']=slot
+            if step=='remove' and self._selected_slot not in self._slots():previous=previous[:1]+previous[-1:]
+            self._nav_history=previous
+            page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
+            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input)
+            previous[-1]['result']=page;previous[-1]['inputs']=deepcopy(user_input)
+            return page
+        return result
     return wrapped

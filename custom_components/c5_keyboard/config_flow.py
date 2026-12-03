@@ -131,7 +131,7 @@ class DeviceManager(NavigationMixin):
     async def async_step_devices(self,user_input=None):
         options={'slot_'+str(i):'按键 '+str(i)+' · '+self._slot_name(i) for i in self._slots()}
         if len(options)<6:options['add']='＋ 添加设备'
-        options.update(panel_name='修改面板名称',finish='保存并完成')
+        options.update(panel_name='修改面板名称',finish='保存设置')
         return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'panel':self._draft.get('name','我的键盘'),'count':str(len(self._slots()))})
     async def async_step_device(self,user_input=None):
         options={'devices':'← 返回设备列表','identity':'名称与对应按键','edit_device':'更换设备 / 配置方式'}
