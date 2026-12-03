@@ -11,7 +11,7 @@ from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
 from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
-from . import devices,custom
+from . import devices,custom,media_actions
 from .remote_state import RemoteState
 from .labels import decorate as display_labels
 from homeassistant.helpers.storage import Store
@@ -28,7 +28,7 @@ def response_payload(hass,entry,user,request):
         try:slot=int(query.get("slot",1))
         except (ValueError,TypeError):slot=1
         data["slots"]=[s for s in data["slots"] if s["slot"]==slot]
-        keep={"key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","display_requested_value","state_source","role"}
+        keep={"key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","display_requested_value","state_source","role","playback_state"}
         for s in data["slots"]:
             s["controls"]=[{k:v for k,v in c.items() if k in keep} for c in s.get("controls",[])]
     return display_labels(data)
@@ -88,7 +88,10 @@ def panel_payload(hass,entry,user):
             units=getattr(getattr(hass,'config',None),'units',None)
             if units is not None:attrs['temperature_unit']=units.temperature_unit
         snapshot=dict(snapshot,attributes=attrs)
-        controls=devices.public(snapshot)
+        overrides=values.get('media_'+str(number),{})
+        if not all(user.permissions.check_entity(e,POLICY_READ) for e in media_actions.entities(overrides)):
+            slots.append({'slot':number,'configured':True,'available':False,'reason':'not_authorized'});continue
+        controls=media_actions.controls(snapshot,overrides)
         pending=hass.data.get(DOMAIN,{}).get('entries',{}).get(entry.entry_id,{}).get('pending',{})
         for control in controls:
             record=pending.get((entity,control['key']))
@@ -116,6 +119,7 @@ class KeyboardPanelsView(HomeAssistantView):
             entities=[values.get('device_'+str(i)) for i in range(1,7) if not values.get('custom_'+str(i))]
             for i in range(1,7):
                 if values.get('custom_'+str(i)):entities.extend(mapped_entities(values['custom_'+str(i)]))
+                entities.extend(media_actions.entities(values.get('media_'+str(i),{})))
             if any(e and not user.permissions.check_entity(e,POLICY_READ) for e in entities):continue
             result.append({'panel_id':entry.entry_id,'name':values.get('name',entry.title)})
         return self.json(result)
@@ -187,7 +191,9 @@ class KeyboardPanelView(HomeAssistantView):
                 snapshot=state.as_dict()
                 record=panel['pending'].get((entity,option))
                 prior=record['value'] if record and record['expires']>time.monotonic() else None
-                requests,value=devices.plan(snapshot,option,body,prior)
+                requests,value=media_actions.plan(snapshot,option,body,values.get('media_'+str(slot),{}),prior)
+                if not all(user.permissions.check_entity(data['entity_id'],POLICY_CONTROL) and user.permissions.check_entity(data['entity_id'],POLICY_READ) for _,_,data in requests):
+                    return self.json_message('Entity access denied',status_code=403)
                 async with asyncio.timeout(12):
                     for domain,service,data in requests:
                         await self.hass.services.async_call(domain,service,data,blocking=True,context=Context(user_id=user.id))

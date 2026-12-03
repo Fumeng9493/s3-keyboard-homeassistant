@@ -7,7 +7,7 @@ from homeassistant.helpers import selector
 from .const import DOMAIN, MAX_DEVICES
 from .composite import FIELDS,validate_mapping
 from . import devices,custom
-from . import remote_state
+from . import remote_state,media_actions
 from .navigation import NavigationMixin,navigable
 
 def select(options):return selector.SelectSelector(selector.SelectSelectorConfig(options=options,mode="dropdown"))
@@ -121,7 +121,7 @@ class DeviceManager(NavigationMixin):
     def _slots(self):return [i for i in range(1,7) if self._draft.get('device_'+str(i)) or self._draft.get('custom_'+str(i))]
     @staticmethod
     def _clear_slot(values,slot):
-        for prefix in ('device_','custom_','alias_','remote_'):values.pop(prefix+str(slot),None)
+        for prefix in ('device_','custom_','alias_','remote_','media_'):values.pop(prefix+str(slot),None)
     def _slot_name(self,slot):
         values=self._draft;entity=values.get('device_'+str(slot));mapping=values.get('custom_'+str(slot),{})
         name=values.get('alias_'+str(slot)) or mapping.get('name')
@@ -138,6 +138,7 @@ class DeviceManager(NavigationMixin):
         if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
         mapping=self._draft.get('custom_'+str(self._selected_slot),{});kind=mapping.get('category',mapping.get('kind')) or self._draft.get('device_'+str(self._selected_slot),'').split('.')[0]
         if kind=='climate':options['remote']='遥控设定 / 状态校准'
+        if self._draft.get('device_'+str(self._selected_slot),'').startswith('media_player.'):options['media']='影音播放动作'
         options.update(remove='删除此设备')
         return self.async_show_menu(step_id='device',menu_options=options,description_placeholders={'device':'按键 '+str(self._selected_slot)+' · '+self._slot_name(self._selected_slot)})
     async def async_step_add(self,user_input=None):
@@ -176,6 +177,8 @@ class DeviceManager(NavigationMixin):
                     self._values['device_'+str(slot)]=entity
                     if entity==current_entity and self._draft.get('remote_'+str(origin)):
                         self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
+                    if entity==current_entity and self._draft.get('media_'+str(origin)):
+                        self._values['media_'+str(slot)]=deepcopy(self._draft['media_'+str(origin)])
                     return await self._mapping_done()
                 if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
                     self._values['custom_'+str(slot)]=deepcopy(existing)
@@ -196,7 +199,7 @@ class DeviceManager(NavigationMixin):
         if user_input is not None:
             try:
                 slot,name=self._validate_identity(user_input,origin);values=deepcopy(self._draft)
-                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_')}
+                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_')}
                 self._clear_slot(values,origin)
                 for prefix,value in old.items():
                     if value:values[prefix+str(slot)]=value
@@ -229,6 +232,18 @@ class DeviceManager(NavigationMixin):
         for key in ('mode_choices','initial_mode','fan_choices','initial_fan'):fields[vol.Required(key,default=current[key])]=str
         fields[vol.Optional('calibrate',default=False)]=bool
         return self.async_show_form(step_id='remote',data_schema=vol.Schema(fields),errors=errors)
+
+    async def async_step_media(self,user_input=None):
+        slot=self._selected_slot;current=self._draft.get('media_'+str(slot),{});errors={}
+        if not self._draft.get('device_'+str(slot),'').startswith('media_player.'):return await self.async_step_device()
+        if user_input is not None:
+            try:
+                self._draft['media_'+str(slot)]=media_actions.validate(user_input)
+                return await self.async_step_device()
+            except (ValueError,TypeError):errors['base']='invalid_mapping'
+        fields={}
+        for key in media_actions.FIELDS:optional_entity(fields,key,media_actions.DOMAINS,current)
+        return self.async_show_form(step_id='media',data_schema=vol.Schema(fields),errors=errors)
 
     async def async_step_remove(self,user_input=None):
         if user_input is not None:

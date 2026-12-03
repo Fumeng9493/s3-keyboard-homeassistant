@@ -25,7 +25,7 @@ def descriptors(s):
  elif d=='media_player':
   power();v=a.get('volume_level');numeric('volume','音量',round(v*100) if finite(v) else None,0,100,5,'%','volume_set','volume_level')
   add('mute','静音',a.get('is_volume_muted'),'toggle',supported=type(a.get('is_volume_muted')) is bool,_up='volume_mute',_down='volume_mute',_boolean='is_volume_muted')
-  add('playback','播放暂停',status,'relative',_up='media_play',_down='media_pause',up_label='播放',down_label='暂停')
+  add('playback','播放 / 暂停',status=='playing' if status in ('playing','paused','idle','on','off','buffering') else None,'toggle',playback_state=status,display_value={'playing':'播放中','paused':'已暂停','idle':'空闲','buffering':'缓冲中','off':'已关闭','on':'已就绪'}.get(status,'未反馈'),_up='media_play',_down='media_pause',up_label='播放',down_label='暂停')
   add('track','切歌',None,'relative',_up='media_next_track',_down='media_previous_track',up_label='下一曲',down_label='上一曲')
   choice('source','音源',a.get('source'),a.get('source_list',[]),'select_source','source')
  elif d=='vacuum':
@@ -107,4 +107,4 @@ def plan(s,key,body,pending=None):
   service=c.get('_up' if positive else '_down')
   if not service:raise ValueError('direction')
   if c.get('_boolean'):data[c['_boolean']]=positive
- return [(d,service,data)],value
+ return [(d,service,dict(data)) for _ in range(abs(delta) if d=='media_player' and key=='track' and delta is not None else 1)],value

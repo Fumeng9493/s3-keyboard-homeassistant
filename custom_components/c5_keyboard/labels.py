@@ -9,6 +9,9 @@ def decorate(payload):
     for slot in payload.get('slots',[]):
         for control in slot.get('controls',[]):
             role=control.get('role') or control['key']
+            if control.get('playback_state') is not None:
+                state=control['playback_state'];control['display_value']={'playing':'播放中','paused':'已暂停','idle':'空闲','buffering':'缓冲中','off':'已关闭','on':'已就绪'}.get(state,'未反馈')
+                if control.get('pending'):control['display_requested_value']='播放中' if control.get('requested_value') else '已暂停'
             if role not in ('mode','fan'):continue
             control['display_value']=label(control.get('display_value',control.get('value')),role)
             if control.get('pending'):control['display_requested_value']=label(control.get('requested_value'),role)
