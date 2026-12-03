@@ -76,7 +76,7 @@ def navigable(method):
             for key,value in context.items():setattr(self,key,deepcopy(value))
             self._values=deepcopy(self._draft);self._current=deepcopy(self._draft)
             step=previous[-1]['result']['step_id']
-            slot=int(user_input['slot']) if step=='identity' else getattr(self,'_pending_slot',None) if step in ('add','mapping','control','feature') else None
+            slot=int(user_input['slot']) if step in ('identity','add','edit_device') else getattr(self,'_pending_slot',None) if step in ('add','edit_device','mapping','control','feature') else None
             if slot:
                 self._selected_slot=slot;self._origin=slot
                 for frame in previous:

@@ -80,14 +80,14 @@
       },
       "devices": {
         "title": "Keyboard devices",
-        "description": "{panel}\n\n{count}/6 devices. Click Add to assign a device to a free key. Select an existing device to edit or remove it. Changes are saved only when you choose Save and finish.",
+        "description": "{panel}\n\n已添加 {count}/6 台设备。点击“＋ 添加设备”逐个添加并分配按键；点击已有设备可修改、换按键或删除。各页点击“保存设置”即可保存。",
         "data": {
           "_nav": "Page navigation"
         }
       },
       "device": {
         "title": "Device settings",
-        "description": "{device}\n\nChange its name/key, replace its source, configure controls, or delete it.",
+        "description": "{device}\n\n名称、对应按键、配置方式和实体统一在“设备基本设置”中修改。控制项和状态校准使用下方对应入口。",
         "data": {
           "_nav": "Page navigation"
         }
@@ -104,8 +104,8 @@
         }
       },
       "edit_device": {
-        "title": "Replace device / source",
-        "description": "Choose an unused key, such as Key 3. A standard device requires an entity; leave it empty for composite/custom configurations.",
+        "title": "设备基本设置",
+        "description": "统一设置设备名称、对应按键、配置方式和标准实体。只改名称或按键并保存时，原控制项与状态校准会一起保留。更换为新的组合/自定义配置时，点击“下一步配置”补全控制项。",
         "data": {
           "slot": "Assigned key",
           "name": "Display name (optional)",
@@ -263,14 +263,14 @@
       },
       "devices": {
         "title": "Keyboard devices",
-        "description": "{panel}\n\n{count}/6 devices. Click Add to assign a device to a free key. Select an existing device to edit or remove it. Changes are saved only when you choose Save and finish.",
+        "description": "{panel}\n\n已添加 {count}/6 台设备。点击“＋ 添加设备”逐个添加并分配按键；点击已有设备可修改、换按键或删除。各页点击“保存设置”即可保存。",
         "data": {
           "_nav": "Page navigation"
         }
       },
       "device": {
         "title": "Device settings",
-        "description": "{device}\n\nChange its name/key, replace its source, configure controls, or delete it.",
+        "description": "{device}\n\n名称、对应按键、配置方式和实体统一在“设备基本设置”中修改。控制项和状态校准使用下方对应入口。",
         "data": {
           "_nav": "Page navigation"
         }
@@ -287,8 +287,8 @@
         }
       },
       "edit_device": {
-        "title": "Replace device / source",
-        "description": "Choose an unused key, such as Key 3. A standard device requires an entity; leave it empty for composite/custom configurations.",
+        "title": "设备基本设置",
+        "description": "统一设置设备名称、对应按键、配置方式和标准实体。只改名称或按键并保存时，原控制项与状态校准会一起保留。更换为新的组合/自定义配置时，点击“下一步配置”补全控制项。",
         "data": {
           "slot": "Assigned key",
           "name": "Display name (optional)",

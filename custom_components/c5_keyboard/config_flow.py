@@ -134,7 +134,7 @@ class DeviceManager(NavigationMixin):
         options.update(panel_name='修改面板名称',finish='保存设置')
         return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'panel':self._draft.get('name','我的键盘'),'count':str(len(self._slots()))})
     async def async_step_device(self,user_input=None):
-        options={'devices':'← 返回设备列表','identity':'名称与对应按键','edit_device':'更换设备 / 配置方式'}
+        options={'devices':'← 返回设备列表','edit_device':'设备基本设置'}
         if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
         mapping=self._draft.get('custom_'+str(self._selected_slot),{});kind=mapping.get('category',mapping.get('kind')) or self._draft.get('device_'+str(self._selected_slot),'').split('.')[0]
         if kind=='climate':options['remote']='遥控设定 / 状态校准'
@@ -173,7 +173,10 @@ class DeviceManager(NavigationMixin):
                 self._clear_slot(self._values,slot)
                 if name:self._values['alias_'+str(slot)]=name
                 if kind=='standard':
-                    self._values['device_'+str(slot)]=entity;return await self._mapping_done()
+                    self._values['device_'+str(slot)]=entity
+                    if entity==current_entity and self._draft.get('remote_'+str(origin)):
+                        self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
+                    return await self._mapping_done()
                 if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
                     self._values['custom_'+str(slot)]=deepcopy(existing)
                     if self._draft.get('remote_'+str(origin)):self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
