@@ -65,11 +65,12 @@ def navigable(method):
         stay=isinstance(user_input,dict) and user_input.get('_save_stay') is True
         if stay:user_input={k:v for k,v in user_input.items() if k!='_save_stay'}
         history=getattr(self,'_nav_history',[])
-        previous=list(history);context=self._nav_state()
+        previous=list(history);context=self._nav_state();draft=deepcopy(getattr(self,'_draft',{}))
+        self._save_stay_requested=stay
         if history and user_input is not None:history[-1]['inputs']=deepcopy(user_input)
         result=await method(self,user_input)
         # Commit complete edits without ending the flow or navigating away.
-        # Multi-step creation still advances until its mapping is complete.
+        # Incomplete multi-step creation requires an explicit Next action.
         if stay and previous and result.get('step_id') in ('devices','device') and not result.get('errors') and previous[-1]['result'].get('type')=='form':
             self.hass.config_entries.async_update_entry(self.config_entry,options=deepcopy(self._draft))
             for key,value in context.items():setattr(self,key,deepcopy(value))
@@ -86,6 +87,17 @@ def navigable(method):
             page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
             schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input)
             previous[-1]['result']=page;previous[-1]['inputs']=deepcopy(user_input)
+            return page
+        if stay and previous and not result.get('errors') and previous[-1]['result'].get('type')=='form':
+            # An incomplete wizard must never be disguised as a save/navigation.
+            self._draft=draft
+            for key in self._context_attributes:
+                if key in context:setattr(self,key,deepcopy(context[key]))
+                elif hasattr(self,key):delattr(self,key)
+            self._nav_history=previous
+            page=dict(previous[-1]['result']);page.pop('saved',None);page['errors']={'base':'configuration_incomplete'}
+            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input)
+            previous[-1]['result']=page
             return page
         return result
     return wrapped

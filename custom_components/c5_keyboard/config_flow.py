@@ -174,6 +174,10 @@ class DeviceManager(NavigationMixin):
                 if name:self._values['alias_'+str(slot)]=name
                 if kind=='standard':
                     self._values['device_'+str(slot)]=entity;return await self._mapping_done()
+                if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
+                    self._values['custom_'+str(slot)]=deepcopy(existing)
+                    if self._draft.get('remote_'+str(origin)):self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
+                    return await self._mapping_done()
                 self._current={'custom_'+str(slot):deepcopy(existing) if existing.get('kind')==kind else {}}
                 self._todo=[(slot,kind)]
                 return await self.async_step_mapping()
