@@ -1,3 +1,0 @@
-DOMAIN = "c5_keyboard"
-MAX_DEVICES = 6
-SCHEMA_VERSION = 1
