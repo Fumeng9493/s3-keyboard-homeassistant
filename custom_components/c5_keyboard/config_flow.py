@@ -1,0 +1,281 @@
+from __future__ import annotations
+import voluptuous as vol
+from copy import deepcopy
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+from .const import DOMAIN, MAX_DEVICES
+from .composite import FIELDS,validate_mapping
+from . import devices,custom
+from . import remote_state
+from .navigation import NavigationMixin,navigable
+
+def select(options):return selector.SelectSelector(selector.SelectSelectorConfig(options=options,mode="dropdown"))
+def optional_entity(fields,key,domains,current):
+    fields[vol.Optional(key,description={"suggested_value":current[key]} if current.get(key) else {})]=selector.EntitySelector(selector.EntitySelectorConfig(domain=domains))
+
+def validate(values):
+    if not isinstance(values.get('name'),str) or not 1<=len(values['name'].strip())<=48:raise ValueError('name')
+    selected=[{'entity_id':values['device_'+str(i)]} for i in range(1,MAX_DEVICES+1) if values.get('device_'+str(i)) and values.get('kind_'+str(i),'standard')=='standard']
+    ids=[x['entity_id'] for x in selected]
+    if len(set(ids))!=len(ids) or any(not custom.entity_id(e,devices.DOMAINS) for e in ids):raise ValueError('entities')
+    for i in range(1,7):
+        name=values.get('alias_'+str(i),'')
+        if not isinstance(name,str) or len(name)>32:raise ValueError('alias')
+        if values.get('kind_'+str(i),'standard') not in ('standard','climate','light','custom'):raise ValueError('kind')
+    return {k:v.strip() if isinstance(v,str) else v for k,v in values.items() if k=='name' or (k.startswith(('device_','alias_')) and v)}
+
+def mapping_schema(kind,current):
+    fields={vol.Required('name',default=current.get('name','组合空调' if kind=='climate' else '组合灯')):str}
+    keys=['state_entity','power_on','power_off','power_state']+(['mode_select','mode_state','mode_up','mode_down','fan_select','fan_state','fan_up','fan_down','temperature_value','temperature_state','temperature_up','temperature_down'] if kind=='climate' else ['brightness_value','brightness_up','brightness_down','color_temperature_value','color_temperature_up','color_temperature_down'])
+    for key in keys:
+        fields[vol.Optional(key,description={'suggested_value':current.get(key)})]=selector.EntitySelector(selector.EntitySelectorConfig(domain=FIELDS[key]))
+    fields[vol.Optional('pulse_interval',default=current.get('pulse_interval',.15))]=vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))
+    return vol.Schema(fields)
+
+class MappingFlow:
+    async def begin(self,user_input,current):
+        self._values=validate(user_input);self._current=current
+        self._todo=[(i,user_input.get('kind_'+str(i),'standard')) for i in range(1,7) if user_input.get('kind_'+str(i),'standard')!='standard']
+        return await self.async_step_mapping()
+    async def async_step_mapping(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            i,kind=self._todo[0]
+            try:
+                self._values['custom_'+str(i)]=validate_mapping(dict(user_input,kind=kind))
+                self._values.pop('device_'+str(i),None);self._todo.pop(0)
+            except (ValueError,TypeError):errors['base']='invalid_mapping'
+        if not self._todo:return await self._mapping_done()
+        i,kind=self._todo[0]
+        if kind=='custom':return await self.async_step_custom()
+        current=user_input if user_input is not None else self._current.get('custom_'+str(i),{})
+        if not current.get('name') and self._values.get('alias_'+str(i)):current=dict(current,name=self._values['alias_'+str(i)])
+        return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,current),errors=errors,description_placeholders={'slot':str(i),'kind':kind})
+
+    async def async_step_custom(self,user_input=None):
+        i,_=self._todo[0];current=self._current.get('custom_'+str(i),{});errors={}
+        if user_input is not None:
+            try:
+                count=user_input['count']
+                if type(count) is not int or not 1<=count<=8 or not user_input['name'].strip():raise ValueError('count')
+                self._custom=dict(kind='custom',name=user_input['name'],category=user_input['category'],pulse_interval=user_input['pulse_interval'],controls=[])
+                self._count=count;return await self.async_step_control()
+            except (KeyError,ValueError,TypeError):errors['base']='invalid_mapping'
+        fields={vol.Required('name',default=current.get('name',self._values.get('alias_'+str(i),'我的设备'))):vol.All(str,vol.Length(min=1,max=48)),
+                vol.Required('category',default=current.get('category','climate')):select([{'value':d,'label':devices.LABELS.get(d,'自定义设备')} for d in custom.CATEGORIES]),
+                vol.Required('count',default=len(current.get('controls',[])) or 4):vol.All(int,vol.Range(min=1,max=8)),
+                vol.Required('pulse_interval',default=current.get('pulse_interval',.15)):vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))}
+        return self.async_show_form(step_id='custom',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i)})
+
+    async def async_step_control(self,user_input=None):
+        i,_=self._todo[0];index=len(self._custom['controls']);errors={}
+        if user_input is not None:
+            try:
+                c=dict(user_input,key='c'+str(index+1))
+                if c.get('mode')=='entity':
+                    s=custom.snapshot(self.hass,c.get('entity'))
+                    choices=[x for x in devices.public(s) if x.get('supported')] if s else []
+                    if not choices:raise ValueError('missing controllable entity')
+                    self._editing=c;self._features=choices;return await self.async_step_feature()
+                custom.validate(dict(self._custom,controls=self._custom['controls']+[c]))
+                return await self._append_control(c)
+            except (KeyError,TypeError,ValueError):errors['base']='invalid_mapping'
+        old=self._current.get('custom_'+str(i),{}).get('controls',[])
+        current=user_input if user_input is not None else old[index] if index<len(old) else {}
+        fields={vol.Required('label',default=current.get('label',['开关','模式','风速','温度'][index] if index<4 else '控制'+str(index+1))):vol.All(str,vol.Length(min=1,max=10)),
+                vol.Required('mode',default=current.get('mode','buttons')):select([{'value':'buttons','label':'两个方向的按钮 / 脚本 / 场景'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
+        optional_entity(fields,'entity',devices.DOMAINS,current)
+        for key in ('up','down'):optional_entity(fields,key,custom.TRIGGERS,current)
+        optional_entity(fields,'feedback',devices.DOMAINS,current)
+        for key,default in (('up_label','增加'),('down_label','减少'),('unit','')):
+            fields[vol.Optional(key,default=current.get(key,default))]=vol.All(str,vol.Length(max=8))
+        fields[vol.Optional('feedback_attribute',description={'suggested_value':current.get('feedback_attribute','')})]=str
+        fields[vol.Optional('role',default=current.get('role','auto'))]=select([{'value':role,'label':label} for role,label in [('auto','自动识别'),('power','空调开关'),('mode','空调模式'),('fan','空调风速'),('temperature','空调温度')]])
+        return self.async_show_form(step_id='control',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i),'index':str(index+1),'count':str(self._count)})
+
+    async def async_step_feature(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            try:
+                if user_input['feature'] not in [c['key'] for c in self._features]:raise ValueError('feature')
+                c=dict(self._editing,feature=user_input['feature'])
+                custom.validate(dict(self._custom,controls=self._custom['controls']+[c]))
+                return await self._append_control(c)
+            except (ValueError,KeyError,TypeError):errors['base']='invalid_mapping'
+        i,_=self._todo[0];old=self._current.get('custom_'+str(i),{}).get('controls',[]);index=len(self._custom['controls'])
+        default=old[index].get('feature') if index<len(old) else None
+        keys=[c['key'] for c in self._features]
+        return self.async_show_form(step_id='feature',data_schema=vol.Schema({vol.Required('feature',default=default if default in keys else keys[0]):select([{'value':c['key'],'label':c['label']} for c in self._features])}),errors=errors)
+
+    async def _append_control(self,c):
+        self._custom['controls'].append(c)
+        if len(self._custom['controls'])<self._count:return await self.async_step_control()
+        i,_=self._todo.pop(0);self._values['custom_'+str(i)]=custom.validate(self._custom);self._values.pop('device_'+str(i),None)
+        return await self.async_step_mapping()
+
+class DeviceManager(NavigationMixin):
+    """A draft device list; no entry changes until the user chooses Save."""
+    def _start_manager(self,current):
+        self._manager=True;self._draft=deepcopy(current);self._origin=None
+    def _slots(self):return [i for i in range(1,7) if self._draft.get('device_'+str(i)) or self._draft.get('custom_'+str(i))]
+    @staticmethod
+    def _clear_slot(values,slot):
+        for prefix in ('device_','custom_','alias_','remote_'):values.pop(prefix+str(slot),None)
+    def _slot_name(self,slot):
+        values=self._draft;entity=values.get('device_'+str(slot));mapping=values.get('custom_'+str(slot),{})
+        name=values.get('alias_'+str(slot)) or mapping.get('name')
+        if not name and entity and getattr(self,'hass',None):
+            state=custom.snapshot(self.hass,entity);name=state.get('attributes',{}).get('friendly_name') if state else None
+        return name or entity or '未命名设备'
+    async def async_step_devices(self,user_input=None):
+        options={'slot_'+str(i):'按键 '+str(i)+' · '+self._slot_name(i) for i in self._slots()}
+        if len(options)<6:options['add']='＋ 添加设备'
+        options.update(panel_name='修改面板名称',finish='保存并完成')
+        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'panel':self._draft.get('name','我的键盘'),'count':str(len(self._slots()))})
+    async def async_step_device(self,user_input=None):
+        options={'devices':'← 返回设备列表','identity':'名称与对应按键','edit_device':'更换设备 / 配置方式'}
+        if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
+        mapping=self._draft.get('custom_'+str(self._selected_slot),{});kind=mapping.get('category',mapping.get('kind')) or self._draft.get('device_'+str(self._selected_slot),'').split('.')[0]
+        if kind=='climate':options['remote']='遥控设定 / 状态校准'
+        options.update(remove='删除此设备')
+        return self.async_show_menu(step_id='device',menu_options=options,description_placeholders={'device':'按键 '+str(self._selected_slot)+' · '+self._slot_name(self._selected_slot)})
+    async def async_step_add(self,user_input=None):
+        self._origin=None
+        return await self._source_form('add',user_input)
+    async def async_step_edit_device(self,user_input=None):
+        self._origin=self._selected_slot
+        return await self._source_form('edit_device',user_input)
+    def _identity_fields(self,current_slot=None,name=''):
+        free=[i for i in range(1,7) if i not in self._slots() or i==current_slot]
+        fields={vol.Required('slot',default=str(current_slot or free[0])):select([{'value':str(i),'label':'按键 '+str(i)} for i in free]),
+                vol.Optional('name',description={'suggested_value':name} if name else {}):vol.All(str,vol.Length(max=32))}
+        return fields
+    def _validate_identity(self,data,current_slot):
+        raw=data.get('slot')
+        if isinstance(raw,bool):raise ValueError('slot')
+        slot=int(raw)
+        if str(slot)!=str(raw) or not 1<=slot<=6 or slot in self._slots() and slot!=current_slot:raise ValueError('occupied')
+        name=data.get('name','')
+        if not isinstance(name,str) or len(name.strip())>32:raise ValueError('name')
+        return slot,name.strip()
+    async def _source_form(self,step,user_input):
+        errors={};origin=self._origin;existing=self._draft.get('custom_'+str(origin),{}) if origin else {}
+        kind=existing.get('kind','standard');current_entity=self._draft.get('device_'+str(origin),'') if origin else ''
+        if user_input is not None:
+            try:
+                slot,name=self._validate_identity(user_input,origin);kind=user_input.get('kind','standard');entity=user_input.get('entity','')
+                if kind not in ('standard','climate','light','custom'):raise ValueError('kind')
+                if kind=='standard':
+                    if not custom.entity_id(entity,devices.DOMAINS):raise ValueError('entity')
+                    if any(self._draft.get('device_'+str(i))==entity for i in self._slots() if i!=origin):raise ValueError('duplicate entity')
+                self._values=deepcopy(self._draft);self._pending_slot=slot
+                self._clear_slot(self._values,slot)
+                if name:self._values['alias_'+str(slot)]=name
+                if kind=='standard':
+                    self._values['device_'+str(slot)]=entity;return await self._mapping_done()
+                self._current={'custom_'+str(slot):deepcopy(existing) if existing.get('kind')==kind else {}}
+                self._todo=[(slot,kind)]
+                return await self.async_step_mapping()
+            except (ValueError,TypeError,KeyError):errors['base']='invalid_device'
+        free=[i for i in range(1,7) if i not in self._slots() or i==origin]
+        if not free:return await self.async_step_devices()
+        fields=self._identity_fields(origin,self._draft.get('alias_'+str(origin),'') if origin else '')
+        fields[vol.Required('kind',default=kind)]=select([{'value':'standard','label':'标准实体（自动控制项）'},{'value':'climate','label':'组合空调（快捷配置）'},{'value':'light','label':'组合灯（快捷配置）'},{'value':'custom','label':'完全自定义（最多8项）'}])
+        optional_entity(fields,'entity',devices.DOMAINS,{'entity':current_entity})
+        return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors)
+    async def async_step_identity(self,user_input=None):
+        origin=self._selected_slot;errors={}
+        if user_input is not None:
+            try:
+                slot,name=self._validate_identity(user_input,origin);values=deepcopy(self._draft)
+                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_')}
+                self._clear_slot(values,origin)
+                for prefix,value in old.items():
+                    if value:values[prefix+str(slot)]=value
+                if name:values['alias_'+str(slot)]=name
+                self._draft=values;return await self.async_step_devices()
+            except (ValueError,TypeError,KeyError):errors['base']='invalid_device'
+        return self.async_show_form(step_id='identity',data_schema=vol.Schema(self._identity_fields(origin,self._draft.get('alias_'+str(origin),''))),errors=errors)
+    async def async_step_configure(self,user_input=None):
+        slot=self._selected_slot;mapping=self._draft.get('custom_'+str(slot))
+        if not mapping:return await self.async_step_device()
+        self._origin=slot;self._pending_slot=slot;self._values=deepcopy(self._draft);self._current=deepcopy(self._draft);self._todo=[(slot,mapping['kind'])]
+        return await self.async_step_mapping()
+    async def _mapping_done(self):
+        if not getattr(self,'_manager',False):
+            return self.async_create_entry(title=self._values['name'] if isinstance(self,KeyboardConfigFlow) else '',data=self._values)
+        if self._origin and self._origin!=self._pending_slot:self._clear_slot(self._values,self._origin)
+        self._draft=deepcopy(self._values)
+        return await self.async_step_devices()
+    async def async_step_remote(self,user_input=None):
+        slot=self._selected_slot;current=remote_state.settings(self._draft,slot,'climate');errors={}
+        if user_input is not None:
+            try:
+                values=remote_state.validate(dict(user_input,epoch=current['epoch']+(1 if user_input.get('calibrate') else 0)))
+                self._draft['remote_'+str(slot)]=values;return await self.async_step_device()
+            except (ValueError,TypeError,KeyError):errors['base']='invalid_remote'
+        fields={vol.Required('enabled',default=current['enabled']):bool,
+                vol.Required('initial_power',default=current['initial_power']):select([{'value':'unknown','label':'尚未设定'},{'value':'on','label':'开启'},{'value':'off','label':'关闭'}])}
+        for key in ('temperature_min','temperature_max','temperature_step','initial_temperature'):
+            fields[vol.Required(key,default=current[key])]=vol.Coerce(float)
+        for key in ('mode_choices','initial_mode','fan_choices','initial_fan'):fields[vol.Required(key,default=current[key])]=str
+        fields[vol.Optional('calibrate',default=False)]=bool
+        return self.async_show_form(step_id='remote',data_schema=vol.Schema(fields),errors=errors)
+
+    async def async_step_remove(self,user_input=None):
+        if user_input is not None:
+            if user_input.get('confirm') is True:self._clear_slot(self._draft,self._selected_slot)
+            return await self.async_step_devices()
+        return self.async_show_form(step_id='remove',data_schema=vol.Schema({vol.Required('confirm',default=False):bool}),description_placeholders={'device':self._slot_name(self._selected_slot)})
+    async def async_step_panel_name(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            name=user_input.get('name','')
+            if isinstance(name,str) and 1<=len(name.strip())<=48:self._draft['name']=name.strip();return await self.async_step_devices()
+            errors['base']='invalid_devices'
+        return self.async_show_form(step_id='panel_name',data_schema=vol.Schema({vol.Required('name',default=self._draft['name']):vol.All(str,vol.Length(min=1,max=48))}),errors=errors)
+    async def async_step_finish(self,user_input=None):
+        return self.async_create_entry(title=self._draft['name'] if isinstance(self,KeyboardConfigFlow) else '',data=deepcopy(self._draft))
+
+class KeyboardConfigFlow(DeviceManager,MappingFlow,config_entries.ConfigFlow,domain=DOMAIN):
+    VERSION=1
+    async def async_step_user(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            # Accept already-open forms submitted by older plugin versions.
+            if any(k.startswith(('device_','kind_')) for k in user_input):
+                try:
+                    self._manager=False;return await self.begin(user_input,{})
+                except (ValueError,TypeError):errors['base']='invalid_devices'
+            else:
+                name=user_input.get('name','')
+                if isinstance(name,str) and 1<=len(name.strip())<=48:
+                    self._start_manager({'name':name.strip()});return await self.async_step_devices()
+                errors['base']='invalid_devices'
+        return self.async_show_form(step_id='user',data_schema=vol.Schema({vol.Required('name',default='我的键盘'):vol.All(str,vol.Length(min=1,max=48))}),errors=errors)
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):return KeyboardOptionsFlow()
+
+class KeyboardOptionsFlow(DeviceManager,MappingFlow,config_entries.OptionsFlow):
+    async def async_step_init(self,user_input=None):
+        current=dict(self.config_entry.options or self.config_entry.data)
+        if user_input is not None:
+            try:
+                self._manager=False;return await self.begin(user_input,current)
+            except (ValueError,TypeError):pass
+        self._start_manager(current)
+        return await self.async_step_devices()
+
+def _slot_step(slot):
+    async def step(self,user_input=None):
+        if slot not in self._slots():return await self.async_step_devices()
+        self._selected_slot=slot;return await self.async_step_device()
+    return step
+for _slot in range(1,7):
+    setattr(DeviceManager,'async_step_slot_'+str(_slot),_slot_step(_slot))
+
+for _class in (MappingFlow,DeviceManager,KeyboardConfigFlow,KeyboardOptionsFlow):
+    for _name,_method in list(_class.__dict__.items()):
+        if _name.startswith('async_step_'):setattr(_class,_name,navigable(_method))
