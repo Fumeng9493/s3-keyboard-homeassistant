@@ -1,0 +1,110 @@
+"""Capability-driven standard HA controls; protocols remain owned by HA."""
+import math
+from .control import controls_for,control_request,step_value
+DOMAINS=['climate','light','switch','input_boolean','fan','cover','media_player','vacuum','humidifier','water_heater','lock','scene','script','button','input_button','select','input_select','number','input_number','automation','sensor','binary_sensor']
+LABELS={'climate':'空调','light':'灯光','switch':'插座/开关','fan':'风扇','cover':'窗帘','media_player':'影音','vacuum':'扫地机','humidifier':'加湿器','water_heater':'热水器','lock':'门锁','scene':'场景','script':'脚本'}
+def finite(v):return type(v) in (int,float) and math.isfinite(v)
+def descriptors(s):
+ d=s['entity_id'].split('.')[0];a=s.get('attributes',{});status=s['state'];items=[]
+ def add(key,label,value,kind='action',**kw):items.append(dict(key=key,label=label,value=value,kind=kind,supported=kw.pop('supported',True),**kw))
+ def power():add('power','开关',status!='off' if status not in ('unknown','unavailable') else None,'toggle',_up='turn_on',_down='turn_off')
+ def numeric(key,label,value,low,high,step,unit,service,param):add(key,label,value,'number',minimum=low,maximum=high,step=step,unit=unit,supported=finite(value),_service=service,_param=param)
+ def choice(key,label,value,choices,service,param):add(key,label,value,'choice',choices=choices,supported=bool(choices),_service=service,_param=param)
+ if d in ('climate','light'):
+  for c in controls_for(s):
+   c=dict(c);c['kind']='toggle' if c['key']=='power' else 'choice' if c.get('choices') else 'number';items.append(c)
+ elif d in ('switch','input_boolean'):power()
+ elif d=='fan':
+  power();numeric('percentage','风速',a.get('percentage'),0,100,a.get('percentage_step',5),'%','set_percentage','percentage')
+  add('oscillating','摇头',a.get('oscillating'),'toggle',supported=type(a.get('oscillating')) is bool,_up='oscillate',_down='oscillate',_boolean='oscillating')
+  choice('preset','预设',a.get('preset_mode'),a.get('preset_modes',[]),'set_preset_mode','preset_mode')
+ elif d=='cover':
+  numeric('position','开合度',a.get('current_position'),0,100,5,'%','set_cover_position','position')
+  add('movement','开合',status,'relative',_up='open_cover',_down='close_cover',up_label='打开',down_label='关闭')
+  add('stop','停止',None,_up='stop_cover',up_label='停止')
+ elif d=='media_player':
+  power();v=a.get('volume_level');numeric('volume','音量',round(v*100) if finite(v) else None,0,100,5,'%','volume_set','volume_level')
+  add('mute','静音',a.get('is_volume_muted'),'toggle',supported=type(a.get('is_volume_muted')) is bool,_up='volume_mute',_down='volume_mute',_boolean='is_volume_muted')
+  add('playback','播放暂停',status,'relative',_up='media_play',_down='media_pause',up_label='播放',down_label='暂停')
+  add('track','切歌',None,'relative',_up='media_next_track',_down='media_previous_track',up_label='下一曲',down_label='上一曲')
+  choice('source','音源',a.get('source'),a.get('source_list',[]),'select_source','source')
+ elif d=='vacuum':
+  add('clean','清扫/回充',status,'relative',_up='start',_down='return_to_base',up_label='清扫',down_label='回充')
+  add('pause','暂停',None,_up='pause');add('stop','停止',None,_up='stop')
+  choice('fan','吸力',a.get('fan_speed'),a.get('fan_speed_list',[]),'set_fan_speed','fan_speed')
+ elif d=='humidifier':
+  power();numeric('humidity','湿度',a.get('humidity'),a.get('min_humidity',0),a.get('max_humidity',100),5,'%','set_humidity','humidity')
+  choice('mode','模式',a.get('mode'),a.get('available_modes',[]),'set_mode','mode')
+ elif d=='water_heater':
+  numeric('temperature','水温',a.get('temperature'),a.get('min_temp',0),a.get('max_temp',100),1,a.get('temperature_unit','°C'),'set_temperature','temperature')
+  choice('mode','模式',a.get('operation_mode'),a.get('operation_list',[]),'set_operation_mode','operation_mode')
+ elif d=='lock':add('lock','门锁',status,'relative',_up='lock',_down='unlock',up_label='上锁',down_label='解锁')
+ elif d in ('scene','script','button','input_button'):add('execute','执行',None,_up='press' if d in ('button','input_button') else 'turn_on',up_label='执行')
+ elif d in ('select','input_select'):choice('option','选项',status,a.get('options',[]),'select_option','option')
+ elif d in ('number','input_number'):
+  try:v=float(status)
+  except (TypeError,ValueError):v=None
+  numeric('value','数值',v,a.get('min'),a.get('max'),a.get('step',1),a.get('unit_of_measurement',''),'set_value','value')
+ elif d=='automation':power();add('execute','运行',None,_up='trigger')
+ else:add('state','状态',status,'readonly',supported=False,unit=a.get('unit_of_measurement',''))
+ # Match advertised HA capabilities, including asymmetric directions.
+ flags=int(a.get('supported_features',0) or 0)
+ masks={'fan':{'percentage':1,'oscillating':2,'preset':8},'cover':{'position':4,'stop':8},'media_player':{'volume':4,'mute':8,'source':2048},'vacuum':{'pause':4,'stop':8,'fan':32}}
+ directions={'fan':{'power':(32,16)},'cover':{'movement':(1,2)},'media_player':{'power':(128,256),'playback':(16384,1),'track':(32,16)},'vacuum':{'clean':(8192,16)}}
+ for c in items:
+  bit=masks.get(d,{}).get(c['key'])
+  if bit is not None:c['supported']=c['supported'] and bool(flags&bit)
+  bits=directions.get(d,{}).get(c['key'])
+  if bits:
+   for field,bit in zip(('_up','_down'),bits):
+    if not flags&bit:c.pop(field,None)
+   c['supported']=c['supported'] and bool(c.get('_up') or c.get('_down'))
+  if c['kind'] in ('action','relative','toggle') and d not in ('climate','light'):
+   c.update(can_up=bool(c.get('_up')),can_down=bool(c.get('_down')))
+ return items[:8]
+def public(s):return [{k:v for k,v in x.items() if not k.startswith('_')} for x in descriptors(s)]
+def plan(s,key,body,pending=None):
+ if ('delta' in body)==('value' in body):raise ValueError('delta/value')
+ delta=body.get('delta')
+ if 'delta' in body and (type(delta) is not int or not delta or abs(delta)>20):raise ValueError('delta')
+ d=s['entity_id'].split('.')[0];entity=s['entity_id']
+ if s.get('state')=='unavailable' or s.get('state')=='unknown' and d not in ('button','input_button','scene','script'):raise ValueError('unavailable')
+ if d in ('climate','light'):
+  if pending is not None:
+   from .control import state_with_value
+   calculation=state_with_value(s,key,pending)
+  else:calculation=s
+  value=body['value'] if 'value' in body else step_value(calculation,key,delta)
+  return [control_request(s,key,value)],value
+ c=next((c for c in descriptors(s) if c['key']==key),None)
+ if not c or not c['supported'] or c['kind']=='readonly':raise ValueError('unsupported')
+ kind=c['kind'];value=body.get('value');data={'entity_id':entity}
+ current=pending if pending is not None else c['value']
+ if kind=='number':
+  lo,hi,step=c['minimum'],c['maximum'],c['step']
+  if not all(finite(x) for x in (lo,hi,step)) or lo>hi or step<=0:raise ValueError('range')
+  if delta is not None:
+   if not finite(current):raise ValueError('unknown value')
+   value=round(max(lo,min(hi,current+delta*step)),5)
+  if not finite(value) or not lo<=value<=hi:raise ValueError('value')
+  if d in ('number','input_number') and abs((value-lo)/step-round((value-lo)/step))>1e-5:raise ValueError('step')
+  if d=='media_player' and key=='volume':value=round(value,3);data[c['_param']]=value/100
+  else:data[c['_param']]=value
+  service=c['_service']
+ elif kind=='choice':
+  choices=c['choices']
+  if delta is not None:value=choices[((choices.index(current) if current in choices else (-1 if delta>0 else 0))+delta)%len(choices)]
+  if value not in choices:raise ValueError('choice')
+  data[c['_param']]=value;service=c['_service']
+ else:
+  if kind=='toggle':
+   value=delta>0 if delta is not None else value
+   if type(value) is not bool:raise ValueError('boolean')
+   positive=value
+  else:
+   if delta is None:raise ValueError('relative action')
+   positive=delta>0;value=None
+  service=c.get('_up' if positive else '_down')
+  if not service:raise ValueError('direction')
+  if c.get('_boolean'):data[c['_boolean']]=positive
+ return [(d,service,data)],value

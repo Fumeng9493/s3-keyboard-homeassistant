@@ -1,0 +1,66 @@
+"""Back navigation within HA's standard dialog, preserving the draft."""
+from copy import deepcopy
+from functools import wraps
+import voluptuous as vol
+from homeassistant.helpers import selector
+
+class NavigationSchema(vol.Schema):
+    def __init__(self,forward,inputs=None):
+        self.forward=forward;inputs=inputs or {}
+        fields={vol.Optional('_nav',default='continue'):selector.SelectSelector(selector.SelectSelectorConfig(options=[{'value':'continue','label':'继续 / 保存本页'},{'value':'back','label':'← 返回上一级'},{'value':'devices','label':'← 返回设备列表'}],mode='dropdown'))}
+        for marker,validator in forward.schema.items():
+            key=marker.schema if isinstance(marker,vol.Marker) else marker
+            description=getattr(marker,'description',None)
+            default=inputs[key] if key in inputs else getattr(marker,'default',vol.UNDEFINED)
+            if key in inputs:description=dict(description or {},suggested_value=inputs[key])
+            fields[vol.Optional(key,default=default,description=description)]=validator
+        super().__init__(fields)
+    def __call__(self,data):
+        if isinstance(data,dict) and data.get('_nav') in ('back','devices'):return {'_nav':data['_nav']}
+        values=dict(data);values.pop('_nav',None)
+        return self.forward(values)
+
+class NavigationMixin:
+    _context_attributes=('_values','_current','_todo','_custom','_count','_editing','_features','_origin','_pending_slot','_selected_slot')
+    def _nav_state(self):return {key:deepcopy(getattr(self,key)) for key in self._context_attributes if hasattr(self,key)}
+    def _nav_record(self,result):
+        if not getattr(self,'_manager',False):return result
+        history=getattr(self,'_nav_history',[])
+        identity=(result.get('step_id'),tuple(sorted((result.get('description_placeholders') or {}).items())))
+        frame=dict(result=result,state=self._nav_state(),identity=identity,inputs={})
+        if result.get('step_id')=='devices':history=[frame]
+        elif result.get('step_id')=='device':
+            history=history[:1]+[frame]
+        elif history and history[-1]['identity']==identity:
+            frame['inputs']=history[-1]['inputs'];history[-1]=frame
+        else:history.append(frame)
+        self._nav_history=history
+        return result
+    def async_show_form(self,**kwargs):
+        if getattr(self,'_manager',False):kwargs['data_schema']=NavigationSchema(kwargs['data_schema'])
+        return self._nav_record(super().async_show_form(**kwargs))
+    def async_show_menu(self,**kwargs):return self._nav_record(super().async_show_menu(**kwargs))
+    async def _navigate_back(self,target):
+        if target=='devices':return await self.async_step_devices()
+        history=getattr(self,'_nav_history',[])
+        if len(history)<2:return await self.async_step_devices()
+        history.pop();frame=history[-1]
+        for key in self._context_attributes:
+            if key in frame['state']:setattr(self,key,deepcopy(frame['state'][key]))
+            elif hasattr(self,key):delattr(self,key)
+        result=dict(frame['result']);result['errors']={}
+        if result['step_id']=='devices':return await self.async_step_devices()
+        if result['step_id']=='device':return await self.async_step_device()
+        schema=result.get('data_schema')
+        if isinstance(schema,NavigationSchema):result['data_schema']=NavigationSchema(schema.forward,frame['inputs'])
+        return result
+
+def navigable(method):
+    @wraps(method)
+    async def wrapped(self,user_input=None):
+        if isinstance(user_input,dict) and user_input.get('_nav') in ('back','devices'):
+            return await self._navigate_back(user_input['_nav'])
+        history=getattr(self,'_nav_history',[])
+        if history and user_input is not None:history[-1]['inputs']=deepcopy(user_input)
+        return await method(self,user_input)
+    return wrapped
