@@ -32,7 +32,10 @@ def response_payload(hass,entry,user,request):
             s["controls"]=[{k:v for k,v in c.items() if k in keep} for c in s.get("controls",[])]
     return data
 
-async def async_setup(hass,config):return True
+async def async_setup(hass,config):
+    from .panel import async_setup_panel
+    await async_setup_panel(hass)
+    return True
 
 async def async_setup_entry(hass,entry):
     data=hass.data.setdefault(DOMAIN,{'entries':{}})
