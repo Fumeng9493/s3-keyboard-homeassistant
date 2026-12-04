@@ -1,7 +1,7 @@
 {
   "domain": "c5_keyboard",
   "name": "C5 / S3 Keyboard Controller",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "documentation": "https://github.com/Fumeng9493/s3-keyboard-homeassistant",
   "config_flow": true,
   "dependencies": [

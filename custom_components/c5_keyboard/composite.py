@@ -53,7 +53,8 @@ def controls(hass,config):
  else:keys=[('brightness','亮度','%'),('color_temperature','色温','K')]
  for key,label,unit in keys:
   s=state(hass,config,key+'_value');feedback=state(hass,config,'temperature_state') if key=='temperature' else None
-  a=s.get('attributes',{}) if s else {};v=number(s) if s else number(feedback)
+  a=s.get('attributes',{}) if s else feedback.get('attributes',{}) if feedback else {};v=number(feedback)
+  if v is None:v=number(s)
   if key=='temperature' and v is None and type(oa.get('temperature')) in (int,float):v=oa['temperature']
   add(key,label,v,usable(s) or any(usable(state(hass,config,key+'_'+d)) for d in ('up','down')),
       minimum=a.get('min',oa.get('min_temp')),maximum=a.get('max',oa.get('max_temp')),step=a.get('step',oa.get('target_temp_step',1)),unit=a.get('unit_of_measurement') or (feedback.get('attributes',{}).get('unit_of_measurement') if feedback else None) or (oa.get('temperature_unit') if key=='temperature' else None) or ('原值' if s else unit))

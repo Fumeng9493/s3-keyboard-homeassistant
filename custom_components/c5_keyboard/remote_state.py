@@ -77,6 +77,10 @@ class RemoteState:
         if role=='power' and isinstance(reported,str) and reported.lower() in ('on','off','true','false','1','0'):
             reported=reported.lower() in ('on','true','1');control['value']=reported
         if role=='temperature' and not control.get('unit'):control['unit']='°C'
+        if role=='power':control['kind']='toggle'
+        if enabled and role=='temperature':
+            for field,setting in [('minimum','temperature_min'),('maximum','temperature_max'),('step','temperature_step')]:
+                if not finite(control.get(field)):control[field]=config[setting]
         if enabled and reported is not None and not pending:self.remember(key,reported)
         if pending:
             control.update(display_value=control.get('requested_value'),state_source='requested');return
