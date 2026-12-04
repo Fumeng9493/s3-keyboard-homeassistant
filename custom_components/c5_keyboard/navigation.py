@@ -5,7 +5,7 @@ import voluptuous as vol
 from homeassistant.helpers import selector
 
 class NavigationSchema(vol.Schema):
-    def __init__(self,forward,inputs=None):
+    def __init__(self,forward,inputs=None,clear_missing=False):
         self.forward=forward;inputs=inputs or {}
         fields={vol.Optional('_nav',default='continue'):selector.SelectSelector(selector.SelectSelectorConfig(options=[{'value':'continue','label':'继续 / 保存本页'},{'value':'back','label':'← 返回上一级'},{'value':'devices','label':'← 返回设备列表'}],mode='dropdown'))}
         for marker,validator in forward.schema.items():
@@ -13,6 +13,8 @@ class NavigationSchema(vol.Schema):
             description=getattr(marker,'description',None)
             default=inputs[key] if key in inputs else getattr(marker,'default',vol.UNDEFINED)
             if key in inputs:description=dict(description or {},suggested_value=inputs[key])
+            elif clear_missing and isinstance(marker,vol.Optional) and description:
+                description=dict(description);description.pop('suggested_value',None)
             fields[vol.Optional(key,default=default,description=description)]=validator
         super().__init__(fields)
     def __call__(self,data):
@@ -54,7 +56,7 @@ class NavigationMixin:
         if result['step_id']=='devices':return await self.async_step_devices()
         if result['step_id']=='device':return await self.async_step_device()
         schema=result.get('data_schema')
-        if isinstance(schema,NavigationSchema):result['data_schema']=NavigationSchema(schema.forward,frame['inputs'])
+        if isinstance(schema,NavigationSchema):result['data_schema']=NavigationSchema(schema.forward,frame['inputs'],clear_missing=frame.get('clear_missing',False))
         return result
 
 def navigable(method):
@@ -85,8 +87,8 @@ def navigable(method):
             if step=='remove' and self._selected_slot not in self._slots():previous=previous[:1]+previous[-1:]
             self._nav_history=previous
             page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
-            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input)
-            previous[-1]['result']=page;previous[-1]['inputs']=deepcopy(user_input)
+            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True)
+            previous[-1]['result']=page;previous[-1]['inputs']=deepcopy(user_input);previous[-1]['clear_missing']=True
             return page
         if stay and previous and not result.get('errors') and previous[-1]['result'].get('type')=='form':
             # An incomplete wizard must never be disguised as a save/navigation.
@@ -96,7 +98,7 @@ def navigable(method):
                 elif hasattr(self,key):delattr(self,key)
             self._nav_history=previous
             page=dict(previous[-1]['result']);page.pop('saved',None);page['errors']={'base':'configuration_incomplete'}
-            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input)
+            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True)
             previous[-1]['result']=page
             return page
         return result

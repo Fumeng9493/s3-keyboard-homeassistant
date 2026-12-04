@@ -36,7 +36,8 @@ class S3KeyboardSettings extends HTMLElement {
     this.flow=null;return true;
   }
   async back() {
-    if(!this.flow||this.flow.step_id==="devices") {await this.perform(async()=>{if(await this.discard())await this.list();});return;}
+    if(!this.flow){history.pushState(null,"","/config/integrations/integration/c5_keyboard");window.dispatchEvent(new Event("location-changed"));return;}
+    if(this.flow.step_id==="devices") {await this.perform(async()=>{if(await this.discard())await this.list();});return;}
     await this.submit(this.flow.type==="menu"?{next_step_id:"devices"}:{_nav:"back"});
   }
   stepWords() { return this.words?.options?.step?.[this.flow?.step_id]||this.words?.config?.step?.[this.flow?.step_id]||{}; }
@@ -50,14 +51,13 @@ class S3KeyboardSettings extends HTMLElement {
     this.inputs=[];
     this.shadowRoot.replaceChildren();
     const style=this.node("style",undefined,this.shadowRoot);
-    style.textContent=`:host{display:block;color:var(--primary-text-color,#183048);background:var(--primary-background-color,#f5f7fa);min-height:100vh;font-family:var(--paper-font-body1_-_font-family,system-ui)}*{box-sizing:border-box}header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;background:var(--card-background-color,white);border-bottom:1px solid #8884}h2{margin:0;font-size:20px}main{max-width:920px;padding:24px;margin:auto}button{border:1px solid #8885;border-radius:12px;background:var(--card-background-color,white);color:inherit;padding:12px 18px;font:inherit;cursor:pointer}button:hover{border-color:var(--primary-color,#0288d1)}button:disabled{opacity:.5;cursor:wait}.choice-row{display:flex;align-items:center;gap:8px;margin:8px 0}.choice-row span{flex:1}.menu{display:block;width:100%;margin:12px 0;text-align:left;min-height:56px}.row{margin:20px 0}label{display:block;font-weight:600;margin-bottom:9px}input,select{font:inherit;background:var(--card-background-color,white);color:inherit;border:1px solid #8887;border-radius:10px;width:100%;padding:12px}input[type=checkbox]{width:24px;height:24px}.hint{white-space:pre-line;line-height:1.7;opacity:.75}.error{color:var(--error-color,#d32f2f);white-space:pre-line}.save{background:var(--primary-color,#0288d1);color:white;width:100%;margin:24px 0}form{background:var(--card-background-color,white);border-radius:16px;padding:20px}.status{padding:12px 0;min-height:24px}.entity-row input{width:calc(100% - 90px)}.clear-entity{margin-left:8px;min-width:76px}.save-top{background:var(--primary-color,#0288d1);color:white}`;
+    style.textContent=`:host{display:block;color:var(--primary-text-color,#183048);background:var(--primary-background-color,#f5f7fa);min-height:100vh;font-family:var(--paper-font-body1_-_font-family,system-ui)}*{box-sizing:border-box}header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;background:var(--card-background-color,white);border-bottom:1px solid #8884}h2{margin:0;font-size:20px}main{max-width:920px;padding:24px;margin:auto}button{border:1px solid #8885;border-radius:12px;background:var(--card-background-color,white);color:inherit;padding:12px 18px;font:inherit;cursor:pointer}button:hover{border-color:var(--primary-color,#0288d1)}button:disabled{opacity:.5;cursor:default}.choice-row{display:flex;align-items:center;gap:8px;margin:8px 0}.choice-row span{flex:1}.menu{display:block;width:100%;margin:12px 0;text-align:left;min-height:56px}.row{margin:20px 0}label{display:block;font-weight:600;margin-bottom:9px}input,select{font:inherit;background:var(--card-background-color,white);color:inherit;border:1px solid #8887;border-radius:10px;width:100%;padding:12px}input[type=checkbox]{width:24px;height:24px}.hint{white-space:pre-line;line-height:1.7;opacity:.75}.error{color:var(--error-color,#d32f2f);white-space:pre-line}.save{background:var(--primary-color,#0288d1);color:white;width:100%;margin:24px 0}form{background:var(--card-background-color,white);border-radius:16px;padding:20px}.status{padding:12px 0;min-height:24px}.entity-row input{width:calc(100% - 90px)}.clear-entity{margin-left:8px;min-width:76px}.save-top{background:var(--primary-color,#0288d1);color:white}`;
     const head=this.node("header",undefined,this.shadowRoot);
-    const b=this.button("← 返回",head,()=>this.back());b.disabled=this.busy||!this.flow;
+    const b=this.button("← 返回",head,()=>this.back());b.disabled=this.busy;
     const w=this.stepWords();this.node("h2",this.flow?(w.title||"键盘设置"):"S3 键盘设置",head);
-    if(this.flow?.type==="form")this.button("保存设置",head,()=>this.shadowRoot.querySelector("form")?.requestSubmit()).className="save-top";
     this.button("关闭 ×",head,()=>this.perform(async()=>{if(await this.discard()){history.pushState(null,"","/config/integrations/integration/c5_keyboard");window.dispatchEvent(new Event("location-changed"));}}));
     const main=this.node("main",undefined,this.shadowRoot);
-    this.node("small","界面版本 2.5.1",main,"hint");
+    this.node("small","界面版本 2.5.2",main,"hint");
     this.node("div",this.busy?"正在处理…":this.notice||"",main,"status");
     if(this.error)this.node("p",this.error,main,"error");
     if(!this._hass?.user?.is_admin){this.node("p","请使用 HA 管理员账号配置。",main);return;}
@@ -142,4 +142,4 @@ class S3KeyboardSettings extends HTMLElement {
     if(["add","edit_device","custom","control","feature","mapping"].includes(this.flow.step_id))this.button("下一步配置 →",form,()=>send(false));
   }
 }
-if(!customElements.get("s3-keyboard-settings-v251"))customElements.define("s3-keyboard-settings-v251",S3KeyboardSettings);
+if(!customElements.get("s3-keyboard-settings-v252"))customElements.define("s3-keyboard-settings-v252",S3KeyboardSettings);
