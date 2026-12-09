@@ -9,5 +9,5 @@ async def async_setup_panel(hass):
     ])
     await async_register_panel(hass,frontend_url_path='s3-keyboard',
         webcomponent_name='s3-keyboard-settings-v253',sidebar_title='S3 键盘设置',
-        sidebar_icon='mdi:keyboard',module_url='/c5-keyboard-assets/panel-v253.js',
+        sidebar_icon='mdi:keyboard',module_url='/c5-keyboard-assets/panel-v254.js',
         embed_iframe=False,require_admin=True,config_panel_domain='c5_keyboard')

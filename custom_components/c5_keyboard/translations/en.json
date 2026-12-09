@@ -100,7 +100,8 @@
           "name": "Display name (optional)",
           "kind": "Configuration method",
           "entity": "标准实体",
-          "_nav": "Page navigation"
+          "_nav": "Page navigation",
+          "icon": "Keyboard display icon (default when unset)"
         }
       },
       "edit_device": {
@@ -111,7 +112,8 @@
           "name": "Display name (optional)",
           "kind": "Configuration method",
           "entity": "标准实体",
-          "_nav": "Page navigation"
+          "_nav": "Page navigation",
+          "icon": "Keyboard display icon (default when unset)"
         }
       },
       "identity": {
@@ -293,7 +295,8 @@
           "name": "Display name (optional)",
           "kind": "Configuration method",
           "entity": "标准实体",
-          "_nav": "Page navigation"
+          "_nav": "Page navigation",
+          "icon": "Keyboard display icon (default when unset)"
         }
       },
       "edit_device": {
@@ -304,7 +307,8 @@
           "name": "Display name (optional)",
           "kind": "Configuration method",
           "entity": "标准实体",
-          "_nav": "Page navigation"
+          "_nav": "Page navigation",
+          "icon": "Keyboard display icon (default when unset)"
         }
       },
       "identity": {

@@ -1,0 +1,36 @@
+name: Verify and publish HA integration
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_public.py
+      - run: pip install aiohttp voluptuous
+      - run: python tests/test_plugin.py
+      - run: python scripts/release.py
+  release:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_public.py
+      - run: python scripts/release.py
+        env:
+          PUBLISH_RELEASE: '1'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -9,6 +9,7 @@ except ImportError:
 from homeassistant.auth.permissions.const import POLICY_READ,POLICY_CONTROL
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
+from .icons import normalized
 from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
 from . import devices,custom,media_actions
@@ -105,6 +106,7 @@ def panel_payload(hass,entry,user):
             'name':values.get('alias_'+str(number)) or attrs.get('friendly_name',entity),'state':snapshot['state'],
             'available':snapshot['state']!='unavailable' and (snapshot['state']!='unknown' or entity.split('.')[0] in ('button','input_button','scene','script')),
             'controls':controls})
+    for payload in slots:payload['icon']=normalized(values.get('icon_'+str(payload['slot']),'default'))
     return {'schema':SCHEMA_VERSION,'panel_id':entry.entry_id,'name':values.get('name',entry.title),'slots':slots}
 
 class KeyboardPanelsView(HomeAssistantView):

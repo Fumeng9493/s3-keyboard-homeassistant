@@ -57,7 +57,7 @@ class S3KeyboardSettings extends HTMLElement {
     const w=this.stepWords();this.node("h2",this.flow?(w.title||"键盘设置"):"S3 键盘设置",head);
     this.button("关闭 ×",head,()=>this.perform(async()=>{if(await this.discard()){history.pushState(null,"","/config/integrations/integration/c5_keyboard");window.dispatchEvent(new Event("location-changed"));}}));
     const main=this.node("main",undefined,this.shadowRoot);
-    this.node("small","界面版本 2.5.3",main,"hint");
+    this.node("small","界面版本 2.5.4",main,"hint");
     this.node("div",this.busy?"正在处理…":this.notice||"",main,"status");
     if(this.error)this.node("p",this.error,main,"error");
     if(!this._hass?.user?.is_admin){this.node("p","请使用 HA 管理员账号配置。",main);return;}
