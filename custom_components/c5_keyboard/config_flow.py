@@ -133,7 +133,7 @@ class DeviceManager(NavigationMixin):
         options={'slot_'+str(i):'按键 '+str(i)+' · '+self._slot_name(i) for i in self._slots()}
         if len(options)<6:options['add']='＋ 添加设备'
         options.update(panel_name='修改面板名称',finish='保存设置')
-        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'panel':self._draft.get('name','我的键盘'),'count':str(len(self._slots()))})
+        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'panel':self._draft.get('name','DialtaroKeyX1'),'count':str(len(self._slots()))})
     async def async_step_device(self,user_input=None):
         options={'devices':'← 返回设备列表','edit_device':'设备基本设置'}
         if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
@@ -279,7 +279,7 @@ class KeyboardConfigFlow(DeviceManager,MappingFlow,config_entries.ConfigFlow,dom
                 if isinstance(name,str) and 1<=len(name.strip())<=48:
                     self._start_manager({'name':name.strip()});return await self.async_step_devices()
                 errors['base']='invalid_devices'
-        return self.async_show_form(step_id='user',data_schema=vol.Schema({vol.Required('name',default='我的键盘'):vol.All(str,vol.Length(min=1,max=48))}),errors=errors)
+        return self.async_show_form(step_id='user',data_schema=vol.Schema({vol.Required('name',default='DialtaroKeyX1'):vol.All(str,vol.Length(min=1,max=48))}),errors=errors)
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):return KeyboardOptionsFlow()

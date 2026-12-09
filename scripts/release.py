@@ -10,7 +10,7 @@ version=json.loads((base/'manifest.json').read_text())['version']
 out=ROOT/'dist';out.mkdir(exist_ok=True)
 payload={n:(ROOT/n).read_bytes() for n in paths}
 payload['SHA256SUMS.txt']=''.join(hashlib.sha256(v).hexdigest()+'  '+n+'\n' for n,v in sorted(payload.items())).encode()
-archive=out/f'C5_S3_Keyboard_{version}_INSTALL.zip'
+archive=out/f'DialtaroKeyX1_HA_{version}_INSTALL.zip'
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
  for n,v in payload.items():z.writestr(n,v)
 with zipfile.ZipFile(archive) as z:
@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':version,'body':'设备基本设置新增13种可选图标，未配置时使用默认图标。显示需要固件0.5.134或更新版；旧固件仍可使用原有控制。通过HACS更新后重启HA并刷新设置页面。此发布仅包含HA插件。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'DialtaroKeyX1品牌更新，保留c5_keyboard旧配置兼容。保留13种可选图标与通用默认图标。配套完整序列号和官方签名更新请使用固件0.5.135、桌面版0.5.82。通过HACS更新后重启HA并刷新设置页面。本发布仅包含HA连接插件，不包含固件、上位机核心或生产密钥。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

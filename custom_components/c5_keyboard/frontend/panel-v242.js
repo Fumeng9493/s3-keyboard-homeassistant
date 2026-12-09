@@ -53,7 +53,7 @@ class S3KeyboardSettings extends HTMLElement {
     style.textContent=`:host{display:block;color:var(--primary-text-color,#183048);background:var(--primary-background-color,#f5f7fa);min-height:100vh;font-family:var(--paper-font-body1_-_font-family,system-ui)}*{box-sizing:border-box}header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;background:var(--card-background-color,white);border-bottom:1px solid #8884}h2{margin:0;font-size:20px}main{max-width:920px;padding:24px;margin:auto}button{border:1px solid #8885;border-radius:12px;background:var(--card-background-color,white);color:inherit;padding:12px 18px;font:inherit;cursor:pointer}button:hover{border-color:var(--primary-color,#0288d1)}button:disabled{opacity:.5;cursor:wait}.choice-row{display:flex;align-items:center;gap:8px;margin:8px 0}.choice-row span{flex:1}.menu{display:block;width:100%;margin:12px 0;text-align:left;min-height:56px}.row{margin:20px 0}label{display:block;font-weight:600;margin-bottom:9px}input,select{font:inherit;background:var(--card-background-color,white);color:inherit;border:1px solid #8887;border-radius:10px;width:100%;padding:12px}input[type=checkbox]{width:24px;height:24px}.hint{white-space:pre-line;line-height:1.7;opacity:.75}.error{color:var(--error-color,#d32f2f);white-space:pre-line}.save{background:var(--primary-color,#0288d1);color:white;width:100%;margin:24px 0}form{background:var(--card-background-color,white);border-radius:16px;padding:20px}.status{padding:12px 0;min-height:24px}`;
     const head=this.node("header",undefined,this.shadowRoot);
     const b=this.button("← 返回",head,()=>this.back());b.disabled=this.busy||!this.flow;
-    const w=this.stepWords();this.node("h2",this.flow?(w.title||"键盘设置"):"S3 键盘设置",head);
+    const w=this.stepWords();this.node("h2",this.flow?(w.title||"键盘设置"):"DialtaroKeyX1",head);
     this.button("关闭 ×",head,()=>this.perform(async()=>{if(await this.discard()){history.pushState(null,"","/config/integrations/integration/c5_keyboard");window.dispatchEvent(new Event("location-changed"));}}));
     const main=this.node("main",undefined,this.shadowRoot);
     this.node("small","界面版本 2.4.2",main,"hint");
@@ -63,7 +63,7 @@ class S3KeyboardSettings extends HTMLElement {
     if(!this.flow){
       this.node("p","选择要配置的面板。修改后点击“保存并完成”才会写入 HA。",main,"hint");
       for(const p of this.panels||[])this.button(p.name||p.panel_id,main,()=>this.open(p.panel_id)).className="menu";
-      if(this.panels&&!this.panels.length)this.node("p","尚无面板，请在“设置 → 设备与服务 → 添加集成”中添加 C5 / S3 Keyboard Controller。",main);
+      if(this.panels&&!this.panels.length)this.node("p","尚无面板，请在“设置 → 设备与服务 → 添加集成”中添加 DialtaroKeyX1。",main);
       return;
     }
     if(w.description)this.node("p",this.format(w.description),main,"hint");

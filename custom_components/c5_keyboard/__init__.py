@@ -1,4 +1,4 @@
-"""Authenticated local control panels for C5/S3 keyboards."""
+"""Authenticated local control panels for C5/DialtaroKeyX1s."""
 from __future__ import annotations
 import asyncio,json,time,re
 from aiohttp import web
