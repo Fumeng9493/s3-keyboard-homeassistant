@@ -11,6 +11,13 @@ class S3KeyboardSettings extends HTMLElement {
     catch(e){this.error=e.message;this.busy=false;this.render();}
   }
   async list() { this.panels=await this._hass.callApi("GET","c5_keyboard"); this.flow=null; this.busy=false; this.render(); }
+  async secureLink(panel,action) {
+    const serial=prompt("输入键盘完整序列号（DialtaroKeyX1- 加 12 位大写十六进制）");
+    if(!serial)return;
+    if(!/^DialtaroKeyX1-[0-9A-F]{12}$/.test(serial.trim())){this.error="序列号格式不正确";this.render();return;}
+    if(!confirm(action==="revoke"?"撤销后，这台键盘将无法继续访问该面板。":"生成新密钥会替换这台键盘的旧密钥。请在可信电脑上操作，并通过 USB 写入键盘。"))return;
+    await this.perform(async()=>{const r=await this._hass.callApi("POST","dialtarokeyx1/"+encodeURIComponent(panel)+"/links",{serial:serial.trim(),action});this.bundle=r.bundle;this.notice=r.revoked?"通信密钥已撤销":"密钥已生成，请复制到上位机的 HA 配对密钥框，再通过 USB 写入键盘。关闭此页后不再显示。";});
+  }
   async perform(fn) {
     if(this.busy)return;
     for(const [field,input] of this.inputs||[])field.description={...(field.description||{}),suggested_value:input.type==="checkbox"?input.checked:input.resolve?input.resolve():input.value};
@@ -57,13 +64,14 @@ class S3KeyboardSettings extends HTMLElement {
     const w=this.stepWords();this.node("h2",this.flow?(w.title||"键盘设置"):"DialtaroKeyX1",head);
     this.button("关闭 ×",head,()=>this.perform(async()=>{if(await this.discard()){history.pushState(null,"","/config/integrations/integration/c5_keyboard");window.dispatchEvent(new Event("location-changed"));}}));
     const main=this.node("main",undefined,this.shadowRoot);
-    this.node("small","界面版本 2.6.0",main,"hint");
+    this.node("small","界面版本 2.7.0",main,"hint");
     this.node("div",this.busy?"正在处理…":this.notice||"",main,"status");
     if(this.error)this.node("p",this.error,main,"error");
     if(!this._hass?.user?.is_admin){this.node("p","请使用 HA 管理员账号配置。",main);return;}
     if(!this.flow){
       this.node("p","选择面板进入配置。在配置页点击“保存设置”写入 HA；当前面板选择页无需单独保存。",main,"hint");
-      for(const p of this.panels||[])this.button(p.name||p.panel_id,main,()=>this.open(p.panel_id)).className="menu";
+      for(const p of this.panels||[]){this.button(p.name||p.panel_id,main,()=>{this.bundle=null;this.open(p.panel_id);}).className="menu";this.button("生成独立通信密钥",main,()=>this.secureLink(p.panel_id,"create"));this.button("撤销通信密钥",main,()=>this.secureLink(p.panel_id,"revoke"));}
+      if(this.bundle){const secret=this.node("textarea",undefined,main);secret.readOnly=true;secret.value=this.bundle;secret.style.cssText="width:100%;min-height:110px;margin-top:16px;font:inherit";secret.addEventListener("click",()=>secret.select());this.button("隐藏密钥",main,()=>{this.bundle=null;this.render();});}
       if(this.panels&&!this.panels.length)this.node("p","尚无面板，请在“设置 → 设备与服务 → 添加集成”中添加 DialtaroKeyX1。",main);
       return;
     }
@@ -142,4 +150,4 @@ class S3KeyboardSettings extends HTMLElement {
     if(["add","edit_device","custom","control","feature","mapping"].includes(this.flow.step_id))this.button("下一步配置 →",form,()=>send(false));
   }
 }
-if(!customElements.get("dialtarokeyx1-settings-v260"))customElements.define("dialtarokeyx1-settings-v260",S3KeyboardSettings);
+if(!customElements.get("dialtarokeyx1-settings-v270"))customElements.define("dialtarokeyx1-settings-v270",S3KeyboardSettings);

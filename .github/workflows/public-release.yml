@@ -15,8 +15,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/check_public.py
-      - run: pip install aiohttp voluptuous
+      - run: pip install aiohttp voluptuous cryptography
       - run: python tests/test_plugin.py
+      - run: python tests/test_secure_channel.py
       - run: python scripts/release.py
   release:
     needs: verify

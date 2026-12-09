@@ -44,7 +44,11 @@ async def async_setup_entry(hass,entry):
     store=Store(hass,1,DOMAIN+'.'+entry.entry_id+'.remote')
     remote=RemoteState(store,await store.async_load())
     data['entries'][entry.entry_id]={'entry':entry,'lock':asyncio.Lock(),'pending':{},'remote':remote}
+    from .secure_channel import setup_links, ProvisionView, SecureView
+    await setup_links(hass,entry,data['entries'][entry.entry_id])
     if not data.get('registered'):
+        hass.http.register_view(ProvisionView(hass))
+        hass.http.register_view(SecureView(hass))
         hass.http.register_view(KeyboardPanelView(hass))
         hass.http.register_view(KeyboardNamesView(hass))
         hass.http.register_view(KeyboardPanelsView(hass));data['registered']=True
