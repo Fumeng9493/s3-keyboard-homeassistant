@@ -137,13 +137,19 @@ class KeyboardPanelView(HomeAssistantView):
     def __init__(self,hass):self.hass=hass
     def _panel(self,panel_id):
         return self.hass.data.get(DOMAIN,{}).get('entries',{}).get(panel_id)
+    def _legacy_blocked(self,panel,request):
+        from .secure_channel import DecodedRequest
+        state=panel.get('secure_links')
+        return state and state.encrypted_only and not isinstance(request,DecodedRequest)
     async def get(self,request,panel_id):
         panel=self._panel(panel_id)
         if panel is None:return self.json_message('Panel not loaded',status_code=404)
+        if self._legacy_blocked(panel,request):return self.json_message('Encrypted device channel required',status_code=403)
         return self.json(response_payload(self.hass,panel['entry'],request['hass_user'],request))
     async def post(self,request,panel_id):
         panel=self._panel(panel_id)
         if panel is None:return self.json_message('Panel not loaded',status_code=404)
+        if self._legacy_blocked(panel,request):return self.json_message('Encrypted device channel required',status_code=403)
         raw=bytearray()
         async for chunk in request.content.iter_chunked(512):
             raw.extend(chunk)

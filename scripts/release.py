@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增每台设备独立AES-256-GCM通信、一次性挑战防重放及密钥撤销。配套固件0.5.136、桌面版0.5.84；首次在HA键盘设置生成密钥并通过USB写入键盘。保留c5_keyboard旧配置和令牌接口兼容。通过HACS更新后重启HA并刷新设置页面。本发布仅包含HA连接插件，不包含固件、上位机核心或生产密钥。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'强化每台设备独立加密通道：先持久化再替换或撤销密钥，合法认证后才消耗挑战码，新增仅加密通信模式和不含密钥的安全事件记录。保留既有 c5_keyboard 配置及兼容模式；可在侧栏通信安全设置中主动禁用旧令牌控制。HA 更新后重启并刷新页面。本发布只含 HA 连接插件，不含上位机、固件或生产密钥。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

@@ -83,5 +83,45 @@ class SecureTests(fixture.HandlerTests):
   self.assertTrue(json.loads(r.body)['bundle'].startswith('DKX1:'+self.serial+':panel1:'))
   r=await view.post(fixture.Request(self.user,{'serial':self.serial,'action':'revoke'}),self.panel)
   self.assertTrue(json.loads(r.body)['revoked']);self.assertNotIn(self.serial,self.state.links)
+ async def test_forgery_does_not_consume_valid_challenge(self):
+  packet,c,n=await self.packet();bad=packet[:-1]+bytes([packet[-1]^1])
+  self.assertEqual((await self.secure.post(fixture.Request(None,bad),self.panel,self.serial)).status,401)
+  response=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+  self.assertEqual(self.decode(response,c,n)[0],200)
+ async def test_failed_persistence_preserves_old_key_and_challenge(self):
+  packet,c,n=await self.packet();old=self.state.links[self.serial]
+  self.state.store.async_save=AsyncMock(side_effect=OSError('disk unavailable'))
+  for action in ('create','revoke'):
+   response=await secure.ProvisionView(self.hass).post(fixture.Request(self.user,{'serial':self.serial,'action':action}),self.panel)
+   self.assertEqual(response.status,503);self.assertIs(self.state.links[self.serial],old)
+   self.assertIn(c,self.state.challenges);self.assertEqual(self.state.audit,[])
+ async def test_audit_and_list_never_expose_keys(self):
+  view=secure.ProvisionView(self.hass)
+  response=await view.post(fixture.Request(self.user,{'serial':self.serial}),self.panel)
+  key=json.loads(response.body)['bundle'].split(':')[-1]
+  listed=await view.get(fixture.Request(self.user),self.panel)
+  self.assertNotIn(key,listed.text);self.assertNotIn(self.key.hex(),listed.text)
+  self.assertEqual(json.loads(listed.body)['audit'][-1]['action'],'rotate')
+  self.user.is_admin=False;self.assertEqual((await view.get(fixture.Request(self.user),self.panel)).status,403)
+ async def test_encrypted_only_denies_legacy_but_keeps_secure_channel(self):
+  view=secure.ProvisionView(self.hass)
+  r=await view.post(fixture.Request(self.user,{'action':'policy','encrypted_only':True}),self.panel)
+  self.assertEqual(r.status,200)
+  self.assertEqual((await self.view.get(fixture.Request(self.user),self.panel)).status,403)
+  self.assertEqual((await self.view.post(fixture.Request(self.user,{'slot':2,'option':'power','value':False}),self.panel)).status,403)
+  packet,c,n=await self.packet();r=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+  self.assertEqual(self.decode(r,c,n)[0],200)
+ async def test_policy_rejects_invalid_and_missing_pairing(self):
+  view=secure.ProvisionView(self.hass)
+  for value in ('true',1,None):
+   r=await view.post(fixture.Request(self.user,{'action':'policy','encrypted_only':value}),self.panel)
+   self.assertEqual(r.status,400)
+  self.state.links.clear()
+  self.assertEqual((await view.post(fixture.Request(self.user,{'action':'policy','encrypted_only':True}),self.panel)).status,400)
+ async def test_old_store_migration_and_audit_limit(self):
+  save=AsyncMock();state=secure.LinkState(types.SimpleNamespace(async_save=save),{self.serial:{'key':self.key.hex(),'user_id':'u1'}})
+  for i in range(135):await state.commit(state.links,'rotate',self.serial,'u1')
+  restored=secure.LinkState(None,save.call_args.args[0]);self.assertEqual(len(restored.audit),128)
+  self.assertEqual(restored.links[self.serial]['key'],self.key.hex());self.assertFalse(restored.encrypted_only)
 
 if __name__=='__main__':unittest.main(verbosity=2)
