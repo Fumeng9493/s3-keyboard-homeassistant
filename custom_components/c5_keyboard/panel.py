@@ -8,6 +8,6 @@ async def async_setup_panel(hass):
         StaticPathConfig('/c5-keyboard-assets',str(Path(__file__).parent/'frontend'),False)
     ])
     await async_register_panel(hass,frontend_url_path='s3-keyboard',
-        webcomponent_name='dialtarokeyx1-settings-v280',sidebar_title='DialtaroKeyX1',
-        sidebar_icon='mdi:keyboard',module_url='/c5-keyboard-assets/panel-v280.js',
+        webcomponent_name='dialtarokeyx1-settings-v290',sidebar_title='DialtaroKeyX1',
+        sidebar_icon='mdi:keyboard',module_url='/c5-keyboard-assets/panel-v290.js',
         embed_iframe=False,require_admin=True,config_panel_domain='c5_keyboard')

@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'强化每台设备独立加密通道：先持久化再替换或撤销密钥，合法认证后才消耗挑战码，新增仅加密通信模式和不含密钥的安全事件记录。保留既有 c5_keyboard 配置及兼容模式；可在侧栏通信安全设置中主动禁用旧令牌控制。HA 更新后重启并刷新页面。本发布只含 HA 连接插件，不含上位机、固件或生产密钥。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增 DKX2 厂商设备身份验证：RSA 厂商证书与 P-256 随机证明绑定每次请求挑战及具体操作。新密钥默认开启厂商身份和仅加密模式；原有密钥与设置升级时保留兼容，生成新密钥前请完成设备登记并更新固件0.5.146和桌面0.5.88。客户HA升级后需重启并刷新页面。此公开发布只包含HA连接插件，不包含固件、上位机核心、工厂工具或私钥。','draft':False,'prerelease':version=='2.9.0'}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

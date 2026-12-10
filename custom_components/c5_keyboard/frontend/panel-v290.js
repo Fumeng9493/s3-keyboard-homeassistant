@@ -15,7 +15,7 @@ class S3KeyboardSettings extends HTMLElement {
     const serial=prompt("输入键盘完整序列号（DialtaroKeyX1- 加 12 位大写十六进制）");
     if(!serial)return;
     if(!/^DialtaroKeyX1-[0-9A-F]{12}$/.test(serial.trim())){this.error="序列号格式不正确";this.render();return;}
-    if(!confirm(action==="revoke"?"撤销后，这台键盘将无法继续访问该面板。":"生成新密钥会替换这台键盘的旧密钥。请在可信电脑上操作，并通过 USB 写入键盘。"))return;
+    if(!confirm(action==="revoke"?"撤销后，这台键盘将无法继续访问该面板。":"生成新密钥会替换旧密钥，并要求厂商设备身份证明。请先完成设备登记、更新固件和上位机，再通过 USB 写入键盘。生成后此面板将开启厂商身份验证并停用旧令牌控制。"))return;
     await this.perform(async()=>{const r=await this._hass.callApi("POST","dialtarokeyx1/"+encodeURIComponent(panel)+"/links",{serial:serial.trim(),action});this.bundle=r.bundle;this.notice=r.revoked?"通信密钥已撤销":"密钥已生成，请复制到上位机的 HA 配对密钥框，再通过 USB 写入键盘。关闭此页后不再显示。";});
   }
   async securityPolicy(panel) {
@@ -24,7 +24,7 @@ class S3KeyboardSettings extends HTMLElement {
       const state=await this._hass.callApi("GET",path);
       const lines=state.links.map(x=>x.serial).join("\n")||"尚未配对";
       const enabled=!state.encrypted_only;
-      if(!confirm("已配对设备：\n"+lines+"\n\n"+(enabled?"启用仅加密通信？请先确认键盘和上位机已使用独立通信密钥正常控制。旧令牌控制将被禁止。":"恢复兼容旧令牌通信？")))return;
+      if(!confirm("当前厂商身份验证："+(state.identity_only?"开启":"兼容模式")+"\n已配对设备：\n"+lines+"\n\n"+(enabled?"启用仅加密通信？请先确认键盘和上位机已使用独立通信密钥正常控制。旧令牌控制将被禁止。":"恢复兼容旧令牌通信？")))return;
       await this._hass.callApi("POST",path,{action:"policy",encrypted_only:enabled});
       this.notice=enabled?"已启用仅加密通信":"已恢复旧令牌兼容模式";
     });
@@ -75,7 +75,7 @@ class S3KeyboardSettings extends HTMLElement {
     const w=this.stepWords();this.node("h2",this.flow?(w.title||"键盘设置"):"DialtaroKeyX1",head);
     this.button("关闭 ×",head,()=>this.perform(async()=>{if(await this.discard()){history.pushState(null,"","/config/integrations/integration/c5_keyboard");window.dispatchEvent(new Event("location-changed"));}}));
     const main=this.node("main",undefined,this.shadowRoot);
-    this.node("small","界面版本 2.8.0",main,"hint");
+    this.node("small","界面版本 2.9.0",main,"hint");
     this.node("div",this.busy?"正在处理…":this.notice||"",main,"status");
     if(this.error)this.node("p",this.error,main,"error");
     if(!this._hass?.user?.is_admin){this.node("p","请使用 HA 管理员账号配置。",main);return;}
@@ -161,4 +161,4 @@ class S3KeyboardSettings extends HTMLElement {
     if(["add","edit_device","custom","control","feature","mapping"].includes(this.flow.step_id))this.button("下一步配置 →",form,()=>send(false));
   }
 }
-if(!customElements.get("dialtarokeyx1-settings-v280"))customElements.define("dialtarokeyx1-settings-v280",S3KeyboardSettings);
+if(!customElements.get("dialtarokeyx1-settings-v290"))customElements.define("dialtarokeyx1-settings-v290",S3KeyboardSettings);

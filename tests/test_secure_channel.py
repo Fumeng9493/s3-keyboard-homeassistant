@@ -1,7 +1,10 @@
 """Crypto, replay and permission regression tests for the anonymous endpoint."""
 import asyncio, importlib, json, secrets, sys, time, types, unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock,patch
+import base64,hashlib
+from cryptography.hazmat.primitives import hashes,serialization
+from cryptography.hazmat.primitives.asymmetric import rsa,ec,padding,utils
 sys.path.insert(0,str(Path(__file__).parent))
 import test_plugin as fixture
 secure=importlib.import_module('c5_keyboard_test.secure_channel')
@@ -9,6 +12,11 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
 class SecureTests(fixture.HandlerTests):
+ @classmethod
+ def setUpClass(cls):
+  cls.root_key=rsa.generate_private_key(public_exponent=65537,key_size=3072)
+  cls.identity_key=ec.generate_private_key(ec.SECP256R1())
+  cls.public=cls.root_key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo)
  async def asyncSetUp(self):
   await super().asyncSetUp()
   self.serial='DialtaroKeyX1-58E6C5744F64';self.panel='panel1';self.key=secrets.token_bytes(32)
@@ -80,7 +88,7 @@ class SecureTests(fixture.HandlerTests):
   self.hass.config_entries.async_update_entry=lambda *a,**k:None
   view=secure.ProvisionView(self.hass)
   r=await view.post(fixture.Request(self.user,{'serial':self.serial}),self.panel)
-  self.assertTrue(json.loads(r.body)['bundle'].startswith('DKX1:'+self.serial+':panel1:'))
+  self.assertTrue(json.loads(r.body)['bundle'].startswith('DKX2:'+self.serial+':panel1:'))
   r=await view.post(fixture.Request(self.user,{'serial':self.serial,'action':'revoke'}),self.panel)
   self.assertTrue(json.loads(r.body)['revoked']);self.assertNotIn(self.serial,self.state.links)
  async def test_forgery_does_not_consume_valid_challenge(self):
@@ -123,5 +131,41 @@ class SecureTests(fixture.HandlerTests):
   for i in range(135):await state.commit(state.links,'rotate',self.serial,'u1')
   restored=secure.LinkState(None,save.call_args.args[0]);self.assertEqual(len(restored.audit),128)
   self.assertEqual(restored.links[self.serial]['key'],self.key.hex());self.assertFalse(restored.encrypted_only)
+ async def identity_packet(self,payload=None,serial=None):
+  payload=json.dumps(payload or {'op':'read','slot':1,'compact':True},separators=(',',':'))
+  response=await self.secure.get(None,self.panel,self.serial);challenge=response.body;nonce=secrets.token_bytes(12)
+  ad=secure.aad(b'Q',self.panel,self.serial,challenge,nonce)
+  point=base64.b64encode(self.identity_key.public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)).decode()
+  record={'v':1,'serial':serial or self.serial,'model':'DialtaroKeyX1','hw':'V1.2','sign':point,'update':point}
+  body=json.dumps(record,sort_keys=True,separators=(',',':')).encode()
+  cert_signature=self.root_key.sign(b'DialtaroKeyX1/device-certificate/v1\0'+body,padding.PSS(mgf=padding.MGF1(hashes.SHA256()),salt_length=32),hashes.SHA256())
+  digest=hashlib.sha256(ad+payload.encode()).digest()
+  r,s=utils.decode_dss_signature(self.identity_key.sign(b'DialtaroKeyX1/device-proof/v1\0'+digest,ec.ECDSA(hashes.SHA256())))
+  proof={'certificate':{'body':base64.b64encode(body).decode(),'signature':base64.b64encode(cert_signature).decode()},'signature':base64.b64encode(r.to_bytes(32,'big')+s.to_bytes(32,'big')).decode()}
+  wrapper={'payload':payload,'identity':proof}
+  def encode(value):return b'\x01'+challenge+nonce+AESGCM(self.key).encrypt(nonce,json.dumps(value,separators=(',',':')).encode(),ad)
+  return encode(wrapper),challenge,nonce,wrapper,encode
+ async def test_manufacturer_required_rejects_key_only(self):
+  self.state.links[self.serial]['identity_required']=True
+  packet,c,n=await self.packet()
+  self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
+ async def test_manufacturer_proof_and_replay(self):
+  self.state.links[self.serial]['identity_required']=True
+  packet,c,n,wrapper,encode=await self.identity_packet()
+  with patch.object(secure,'PUBLIC_KEY',self.public):
+   response=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+   self.assertEqual(self.decode(response,c,n)[0],200)
+   self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
+ async def test_identity_cannot_sign_one_operation_then_execute_another(self):
+  packet,c,n,wrapper,encode=await self.identity_packet()
+  wrapper['payload']=json.dumps({'op':'control','slot':2,'option':'power','value':False})
+  with patch.object(secure,'PUBLIC_KEY',self.public):self.assertEqual((await self.secure.post(fixture.Request(None,encode(wrapper)),self.panel,self.serial)).status,401)
+  self.hass.services.async_call.assert_not_called()
+ async def test_wrong_unit_or_wrong_manufacturer_rejected(self):
+  for wrong_serial in (None,'DialtaroKeyX1-FFFFFFFFFFFF'):
+   packet,c,n,wrapper,encode=await self.identity_packet(serial=wrong_serial)
+   if wrong_serial:
+    with patch.object(secure,'PUBLIC_KEY',self.public):self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
+   else:self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
 
 if __name__=='__main__':unittest.main(verbosity=2)
