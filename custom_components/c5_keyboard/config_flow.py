@@ -122,7 +122,7 @@ class DeviceManager(NavigationMixin):
     def _slots(self):return [i for i in range(1,7) if self._draft.get('device_'+str(i)) or self._draft.get('custom_'+str(i))]
     @staticmethod
     def _clear_slot(values,slot):
-        for prefix in ('device_','custom_','alias_','remote_','media_','icon_'):values.pop(prefix+str(slot),None)
+        for prefix in ('device_','custom_','alias_','remote_','media_','icon_','labels_'):values.pop(prefix+str(slot),None)
     def _slot_name(self,slot):
         values=self._draft;entity=values.get('device_'+str(slot));mapping=values.get('custom_'+str(slot),{})
         name=values.get('alias_'+str(slot)) or mapping.get('name')
@@ -174,6 +174,8 @@ class DeviceManager(NavigationMixin):
                     if any(self._draft.get('device_'+str(i))==entity for i in self._slots() if i!=origin):raise ValueError('duplicate entity')
                 self._values=deepcopy(self._draft);self._pending_slot=slot
                 self._clear_slot(self._values,slot)
+                if origin and kind==existing.get('kind','standard') and (kind!='standard' or entity==current_entity):
+                    self._values['labels_'+str(slot)]=deepcopy(self._draft.get('labels_'+str(origin),{}))
                 self._values['icon_'+str(slot)]=normalized(user_input.get('icon',self._draft.get('icon_'+str(origin),'default')))
                 if name:self._values['alias_'+str(slot)]=name
                 if kind=='standard':
@@ -202,7 +204,7 @@ class DeviceManager(NavigationMixin):
         if user_input is not None:
             try:
                 slot,name=self._validate_identity(user_input,origin);values=deepcopy(self._draft)
-                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_','icon_')}
+                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_','icon_','labels_')}
                 self._clear_slot(values,origin)
                 for prefix,value in old.items():
                     if value:values[prefix+str(slot)]=value

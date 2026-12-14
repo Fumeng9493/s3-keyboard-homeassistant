@@ -4,7 +4,7 @@ import os,json,hashlib,zipfile,urllib.request,urllib.error
 ROOT=Path(__file__).resolve().parents[1]
 from check_public import check
 base=ROOT/'custom_components/c5_keyboard'
-paths=[p.relative_to(ROOT).as_posix() for p in base.rglob('*') if p.is_file() and '__pycache__' not in p.parts]
+paths=[p.relative_to(ROOT).as_posix() for p in base.rglob('*') if p.is_file() and '__pycache__' not in p.parts and (p.suffix!='.js' or p.name in (base/'panel.py').read_text(encoding='utf8'))]
 check(paths)
 version=json.loads((base/'manifest.json').read_text())['version']
 out=ROOT/'dist';out.mkdir(exist_ok=True)
@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增 DKX2 厂商设备身份验证：RSA 厂商证书与 P-256 随机证明绑定每次请求挑战及具体操作。新密钥默认开启厂商身份和仅加密模式；原有密钥与设置升级时保留兼容，生成新密钥前请完成设备登记并更新固件0.5.146和桌面0.5.88。客户HA升级后需重启并刷新页面。此公开发布只包含HA连接插件，不包含固件、上位机核心、工厂工具或私钥。','draft':False,'prerelease':version=='2.9.0'}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'2.9.1 仅支持加密设备通信，升级前请确认已使用独立通信密钥。旧令牌将停止工作。已有 DKX2 配对无需换钥。新增通过上位机 0.5.89 修改键盘标签，建议搭配固件 0.5.150。更新后请重启 Home Assistant 并刷新浏览器。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

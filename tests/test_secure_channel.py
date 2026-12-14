@@ -19,7 +19,7 @@ class SecureTests(fixture.HandlerTests):
   cls.public=cls.root_key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo)
  async def asyncSetUp(self):
   await super().asyncSetUp()
-  self.serial='DialtaroKeyX1-58E6C5744F64';self.panel='panel1';self.key=secrets.token_bytes(32)
+  self.serial='DialtaroKeyX1-0123456789AB';self.panel='panel1';self.key=secrets.token_bytes(32)
   self.user.is_active=True;self.user.is_admin=True
   self.hass.auth=types.SimpleNamespace(async_get_user=AsyncMock(return_value=self.user))
   self.state=self.hass.data['c5_keyboard']['entries'][self.panel]['secure_links']
@@ -114,9 +114,9 @@ class SecureTests(fixture.HandlerTests):
  async def test_encrypted_only_denies_legacy_but_keeps_secure_channel(self):
   view=secure.ProvisionView(self.hass)
   r=await view.post(fixture.Request(self.user,{'action':'policy','encrypted_only':True}),self.panel)
-  self.assertEqual(r.status,200)
-  self.assertEqual((await self.view.get(fixture.Request(self.user),self.panel)).status,403)
-  self.assertEqual((await self.view.post(fixture.Request(self.user,{'slot':2,'option':'power','value':False}),self.panel)).status,403)
+  self.assertEqual(r.status,400)
+  self.assertEqual((await self.view.get({},self.panel)).status,403)
+  self.assertEqual((await self.view.post({},self.panel)).status,403)
   packet,c,n=await self.packet();r=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
   self.assertEqual(self.decode(r,c,n)[0],200)
  async def test_policy_rejects_invalid_and_missing_pairing(self):
@@ -130,7 +130,7 @@ class SecureTests(fixture.HandlerTests):
   save=AsyncMock();state=secure.LinkState(types.SimpleNamespace(async_save=save),{self.serial:{'key':self.key.hex(),'user_id':'u1'}})
   for i in range(135):await state.commit(state.links,'rotate',self.serial,'u1')
   restored=secure.LinkState(None,save.call_args.args[0]);self.assertEqual(len(restored.audit),128)
-  self.assertEqual(restored.links[self.serial]['key'],self.key.hex());self.assertFalse(restored.encrypted_only)
+  self.assertEqual(restored.links[self.serial]['key'],self.key.hex());self.assertTrue(restored.encrypted_only)
  async def identity_packet(self,payload=None,serial=None):
   payload=json.dumps(payload or {'op':'read','slot':1,'compact':True},separators=(',',':'))
   response=await self.secure.get(None,self.panel,self.serial);challenge=response.body;nonce=secrets.token_bytes(12)
@@ -149,6 +149,16 @@ class SecureTests(fixture.HandlerTests):
   self.state.links[self.serial]['identity_required']=True
   packet,c,n=await self.packet()
   self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
+ async def test_saved_labels(self):
+  self.hass.config_entries.async_update_entry=lambda entry,options:setattr(entry,'options',options)
+  body={'op':'labels','compact':False,'slot':1,'name':'Room','labels':{'power':'Switch'}}
+  packet,c,n,_,_=await self.identity_packet(body)
+  with patch.object(secure,'PUBLIC_KEY',self.public):
+   response=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+   self.assertEqual(self.decode(response,c,n)[0],200)
+  self.assertEqual(self.entry.options['labels_1']['power'],'Switch')
+  self.assertEqual((await self.view.get({},self.panel)).status,403)
+  self.assertEqual((await secure.ProvisionView(self.hass).post(fixture.Request(self.user,{'action':'policy','encrypted_only':False}),self.panel)).status,400)
  async def test_manufacturer_proof_and_replay(self):
   self.state.links[self.serial]['identity_required']=True
   packet,c,n,wrapper,encode=await self.identity_packet()

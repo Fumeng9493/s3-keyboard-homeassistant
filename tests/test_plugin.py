@@ -43,8 +43,10 @@ class Body:
  def __init__(self,body):self.body=body
  async def iter_chunked(self,n):
   for offset in range(0,len(self.body),n):yield self.body[offset:offset+n]
-class Request(dict):
- def __init__(self,user,body=None):super().__init__(hass_user=user);self.content=Body(json.dumps(body).encode() if not isinstance(body,bytes) else body)
+from c5_keyboard_test.secure_channel import DecodedRequest
+class Request(DecodedRequest):
+ query={}
+ def __init__(self,user,body=None):dict.__init__(self,hass_user=user);self.content=Body(json.dumps(body).encode() if not isinstance(body,bytes) else body)
 class HandlerTests(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
   self.permissions=types.SimpleNamespace(check_entity=lambda entity,policy:True);self.user=types.SimpleNamespace(id='u1',permissions=self.permissions)

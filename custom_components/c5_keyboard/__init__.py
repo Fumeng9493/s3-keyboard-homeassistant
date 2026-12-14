@@ -29,7 +29,7 @@ def response_payload(hass,entry,user,request):
         try:slot=int(query.get("slot",1))
         except (ValueError,TypeError):slot=1
         data["slots"]=[s for s in data["slots"] if s["slot"]==slot]
-        keep={"key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","display_requested_value","state_source","role","playback_state"}
+        keep={"custom_label","key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","display_requested_value","state_source","role","playback_state"}
         for s in data["slots"]:
             s["controls"]=[{k:v for k,v in c.items() if k in keep} for c in s.get("controls",[])]
     return display_labels(data)
@@ -110,7 +110,12 @@ def panel_payload(hass,entry,user):
             'name':values.get('alias_'+str(number)) or attrs.get('friendly_name',entity),'state':snapshot['state'],
             'available':snapshot['state']!='unavailable' and (snapshot['state']!='unknown' or entity.split('.')[0] in ('button','input_button','scene','script')),
             'controls':controls})
-    for payload in slots:payload['icon']=normalized(values.get('icon_'+str(payload['slot']),'default'))
+    for payload in slots:
+        aliases=values.get('labels_'+str(payload['slot']),{})
+        for control in payload.get('controls',[]):
+            if aliases.get(control['key']):
+                control.update(label=aliases[control['key']],custom_label=True)
+        payload['icon']=normalized(values.get('icon_'+str(payload['slot']),'default'))
     return {'schema':SCHEMA_VERSION,'panel_id':entry.entry_id,'name':values.get('name',entry.title),'slots':slots}
 
 class KeyboardPanelsView(HomeAssistantView):
@@ -139,8 +144,7 @@ class KeyboardPanelView(HomeAssistantView):
         return self.hass.data.get(DOMAIN,{}).get('entries',{}).get(panel_id)
     def _legacy_blocked(self,panel,request):
         from .secure_channel import DecodedRequest
-        state=panel.get('secure_links')
-        return state and state.encrypted_only and not isinstance(request,DecodedRequest)
+        return not isinstance(request,DecodedRequest)
     async def get(self,request,panel_id):
         panel=self._panel(panel_id)
         if panel is None:return self.json_message('Panel not loaded',status_code=404)
@@ -226,6 +230,8 @@ class KeyboardNamesView(HomeAssistantView):
     requires_auth=True
     def __init__(self,hass):self.hass=hass
     async def post(self,request,panel_id):
+        from .secure_channel import DecodedRequest
+        if not isinstance(request,DecodedRequest):return self.json_message('Encrypted device channel required',status_code=403)
         user=request['hass_user']
         if not getattr(user,'is_admin',False):return self.json_message('Administrator required to rename devices',status_code=403)
         panel=self.hass.data.get(DOMAIN,{}).get('entries',{}).get(panel_id)
@@ -239,7 +245,18 @@ class KeyboardNamesView(HomeAssistantView):
             if type(slot) is not int or not 1<=slot<=6 or not isinstance(name,str) or len(name)>32:raise ValueError('name')
             async with panel['lock']:
                 entry=panel['entry'];values=dict(entry.options or entry.data)
+                labels=body.get('labels',{})
+                current=panel_payload(self.hass,entry,user)['slots']
+                item=next((x for x in current if x['slot']==slot and x.get('configured')),None)
+                if not item or not isinstance(labels,dict):raise ValueError('slot')
+                keys={x['key'] for x in item.get('controls',[])}
+                aliases=dict(values.get('labels_'+str(slot),{}))
+                for key,value in labels.items():
+                    if key not in keys or not isinstance(value,str) or len(value.encode())>30 or not value.isprintable() and value:raise ValueError('label')
+                    if value.strip():aliases[key]=value.strip()
+                    else:aliases.pop(key,None)
+                values['labels_'+str(slot)]=aliases
                 values['alias_'+str(slot)]=name.strip()
                 self.hass.config_entries.async_update_entry(entry,options=values)
-            return self.json({'saved':True,'panel':panel_payload(self.hass,entry,user)})
+            return self.json({'saved':True,'panel':response_payload(self.hass,entry,user,request)})
         except (ValueError,TypeError,KeyError):return self.json_message('Invalid name or slot',status_code=400)

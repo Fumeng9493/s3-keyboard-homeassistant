@@ -32,7 +32,7 @@ class LinkState:
         data = links if isinstance(links, dict) else {}
         self.links = data.get('links', {}) if data.get('schema') == 2 else data
         self.audit = data.get('audit', [])[-128:] if data.get('schema') == 2 else []
-        self.encrypted_only = data.get('encrypted_only', False) is True if data.get('schema') == 2 else False
+        self.encrypted_only = True
         self.identity_only = data.get('identity_only', False) is True if data.get('schema') == 2 else False
         self.challenges = {}
         self.last = {}
@@ -42,7 +42,7 @@ class LinkState:
         # Persist before publishing a new key or reporting successful revocation.
         audit = (self.audit + [{'time':int(time.time()), 'action':action,
                                'serial':serial, 'actor':user_id}])[-128:]
-        policy = self.encrypted_only if encrypted_only is None else encrypted_only
+        policy = True
         identity_policy=self.identity_only if identity_only is None else identity_only
         await self.store.async_save({'schema':2, 'links':links, 'audit':audit, 'encrypted_only':policy,'identity_only':identity_policy})
         self.links, self.audit = links, audit
@@ -109,15 +109,6 @@ class ProvisionView(HomeAssistantView):
         try:
             body = json.loads(await bounded(request, 256))
             if not isinstance(body, dict): raise ValueError('Object required')
-            if body.get('action') == 'policy':
-                if type(body.get('encrypted_only')) is not bool: raise ValueError('Policy')
-                async with panel['lock']:
-                    state = panel['secure_links']
-                    if body['encrypted_only'] and not state.links: raise ValueError('Pair a device first')
-                    identity_policy=body.get('identity_only',state.identity_only if body['encrypted_only'] else False)
-                    if type(identity_policy)is not bool or identity_policy and not body['encrypted_only']:raise ValueError('Identity policy')
-                    await state.commit(deepcopy(state.links), 'encrypted_only' if body['encrypted_only'] else 'allow_legacy', '', user.id, body['encrypted_only'],identity_policy)
-                return web.json_response({'encrypted_only':state.encrypted_only}, headers={'Cache-Control':'no-store'})
             serial = body['serial']
             if not isinstance(serial, str) or not SERIAL.fullmatch(serial): raise ValueError('Serial')
             action = body.get('action', 'create')
@@ -174,17 +165,19 @@ class SecureView(HomeAssistantView):
             link, challenge, nonce = state.consume(serial, packet)
             cipher = AESGCM(bytes.fromhex(link['key']))
             body = json.loads(cipher.decrypt(nonce, packet[45:], aad(b'Q', panel_id, serial, challenge, nonce)))
+            verified = False
             if isinstance(body,dict) and set(body)=={'payload','identity'}:
                 payload=body['payload']
                 if not isinstance(payload,str) or len(payload.encode('utf8'))>2048:raise ValueError('Payload')
                 digest=hashlib.sha256(aad(b'Q',panel_id,serial,challenge,nonce)+payload.encode('utf8')).digest()
                 verify_proof(body['identity'],PUBLIC_KEY,serial,digest)
+                verified=True
                 body=json.loads(payload)
             elif link.get('identity_required') or state.identity_only:raise ValueError('Manufacturer identity proof required')
             # Only authenticated packets consume a challenge. No await occurs
             # between authentication and consumption, so concurrent replays lose.
             state.finish(challenge, serial, link)
-            if not isinstance(body, dict) or body.get('op') not in ('read', 'control'): raise ValueError('Operation')
+            if not isinstance(body, dict) or body.get('op') not in (('read','control','labels') if verified else ('read','control')): raise ValueError('Operation')
         except (ValueError, TypeError, KeyError, InvalidTag, InvalidSignature): return web.Response(status=401)
         user = await self.hass.auth.async_get_user(link['user_id'])
         if not user or not user.is_active or state.links.get(serial) is not link: result = web.Response(status=403, text='User or link disabled')
@@ -192,7 +185,10 @@ class SecureView(HomeAssistantView):
             from . import KeyboardPanelView
             view = KeyboardPanelView(self.hass)
             decoded = DecodedRequest(user, body)
-            result = await (view.get(decoded, panel_id) if body['op'] == 'read' else view.post(decoded, panel_id))
+            if body['op']=='labels':
+                from . import KeyboardNamesView
+                result=await KeyboardNamesView(self.hass).post(decoded,panel_id)
+            else: result = await (view.get(decoded, panel_id) if body['op'] == 'read' else view.post(decoded, panel_id))
         raw = result.status.to_bytes(2, 'big') + (result.body or b'null')
         response_nonce = secrets.token_bytes(12)
         encrypted = cipher.encrypt(response_nonce, raw, aad(b'R', panel_id, serial, challenge, nonce))
