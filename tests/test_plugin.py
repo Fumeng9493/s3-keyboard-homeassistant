@@ -25,6 +25,8 @@ class HAError(Exception):pass
 sys.modules['homeassistant.exceptions'].HomeAssistantError=HAError
 class Flow:
  def __init_subclass__(cls,**kw):pass
+ def _async_current_entries(self):return []
+ def async_abort(self,reason):return dict(type='abort',reason=reason)
  def async_create_entry(self,**kw):return dict(type='create_entry',**kw)
  def async_show_form(self,**kw):return dict(type='form',**kw)
  def async_show_menu(self,**kw):return dict(type='menu',**kw)
@@ -50,10 +52,10 @@ class Request(DecodedRequest):
 class HandlerTests(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
   self.permissions=types.SimpleNamespace(check_entity=lambda entity,policy:True);self.user=types.SimpleNamespace(id='u1',permissions=self.permissions)
-  self.entry=types.SimpleNamespace(entry_id='panel1',title='Test',options={},data={'name':'面板','device_1':'climate.ac','device_2':'light.lamp'},async_on_unload=lambda cb:None,add_update_listener=lambda cb:None)
+  self.entry=types.SimpleNamespace(entry_id='panel1',disabled_by=None,title='Test',options={},data={'name':'面板','device_1':'climate.ac','device_2':'light.lamp'},async_on_unload=lambda cb:None,add_update_listener=lambda cb:None)
   self.states={'climate.ac':State('climate.ac',friendly_name='空调',hvac_modes=['off','cool','heat'],fan_modes=['auto','low'],fan_mode='auto',temperature=24,supported_features=9,min_temp=16,max_temp=30),
    'light.lamp':State('light.lamp',friendly_name='灯',brightness=128,supported_color_modes=['color_temp'],color_temp_kelvin=4000,min_color_temp_kelvin=2700,max_color_temp_kelvin=6500)}
-  self.hass=types.SimpleNamespace(data={},http=types.SimpleNamespace(register_view=lambda v:None),states=types.SimpleNamespace(get=self.states.get),services=types.SimpleNamespace(async_call=AsyncMock()),config_entries=types.SimpleNamespace(async_reload=AsyncMock()))
+  self.hass=types.SimpleNamespace(data={},http=types.SimpleNamespace(register_view=lambda v:None),states=types.SimpleNamespace(get=self.states.get),services=types.SimpleNamespace(async_call=AsyncMock()),config_entries=types.SimpleNamespace(async_reload=AsyncMock(),async_entries=lambda domain:[self.entry]))
   await integration.async_setup_entry(self.hass,self.entry);self.view=integration.KeyboardPanelView(self.hass)
  def value(self,response):return json.loads(response.body)
  async def test_six_slots(self):
@@ -82,7 +84,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
  async def test_flow(self):
   f=flow.KeyboardConfigFlow();result=await f.async_step_user({'name':'键盘','device_1':'climate.ac'});self.assertEqual(result['type'],'create_entry')
   result=await f.async_step_user({'name':'键盘','device_1':'climate.ac','device_2':'climate.ac'});self.assertEqual(result['errors']['base'],'invalid_devices')
-  options=flow.KeyboardOptionsFlow();options.config_entry=self.entry;result=await options.async_step_init({'name':'新面板','device_1':'light.lamp'});self.assertEqual(result['data'],{'name':'新面板','device_1':'light.lamp'})
+  options=flow.KeyboardOptionsFlow();options.config_entry=self.entry;options.hass=self.hass;result=await options.async_step_init({'name':'新面板','device_1':'light.lamp'});self.assertEqual(result['data'],{'name':'新面板','device_1':'light.lamp'})
  async def test_discovery(self):
   self.assertEqual(self.value(await integration.KeyboardPanelsView(self.hass).get(Request(self.user))),[{'name':'面板','panel_id':'panel1'}])
  async def test_delayed_entity_accumulates(self):
@@ -146,7 +148,7 @@ class CompositeTests(HandlerTests):
   r=await self.view.get(Request(self.user),'panel1');slot=self.value(r)['slots'][0]
   self.assertNotIn('name',slot);self.assertNotIn('controls',slot)
  async def test_switch_back_to_standard_clears_composite(self):
-  f=flow.KeyboardOptionsFlow();f.config_entry=self.entry
+  f=flow.KeyboardOptionsFlow();f.config_entry=self.entry;f.hass=self.hass
   r=await f.async_step_init({'name':'new','kind_1':'standard','device_1':'climate.ac'})
   self.assertEqual(r['type'],'create_entry');self.assertNotIn('custom_1',r['data'])
 # Existing HandlerTests run unchanged as standard-entity regression tests.
@@ -250,12 +252,24 @@ for name in list(HandlerTests.__dict__):
  if name.startswith('test_'):setattr(UniversalTests,name,None)
 class DeviceManagerTests(HandlerTests):
  async def manager(self,current=None):
-  f=flow.KeyboardOptionsFlow();f.config_entry=types.SimpleNamespace(options={},data=current or {'name':'我的家'});f.hass=self.hass
+  f=flow.KeyboardOptionsFlow();f.config_entry=types.SimpleNamespace(entry_id='panel1',options={},data=current or {'name':'我的家'});f.hass=self.hass
   await f.async_step_init();return f
- async def test_initial_only_name_then_add(self):
-  f=flow.KeyboardConfigFlow();r=await f.async_step_user()
-  self.assertEqual([m.schema for m in r['data_schema'].schema],['name'])
-  r=await f.async_step_user({'name':'我的家'});self.assertEqual(r['type'],'menu');self.assertIn('add',r['menu_options']);self.assertFalse(any(k.startswith('slot_') for k in r['menu_options']))
+ async def test_single_configuration(self):
+  f=flow.KeyboardConfigFlow()
+  result=await f.async_step_user()
+  self.assertEqual(result['step_id'],'devices')
+  self.assertIn('add',result['menu_options'])
+  self.assertNotIn('panel_name',result['menu_options'])
+  f._async_current_entries=lambda:[self.entry]
+  self.assertEqual((await f.async_step_user())['reason'],'single_instance_allowed')
+ async def test_legacy_extra_entry_is_inactive(self):
+  other=types.SimpleNamespace(entry_id='panel2',disabled_by=None)
+  self.hass.config_entries.async_entries=lambda domain:[self.entry,other]
+  await integration.async_setup_entry(self.hass,other)
+  self.assertEqual(list(self.hass.data['c5_keyboard']['entries']),['panel1'])
+  self.assertEqual((await self.view.get(Request(self.user),'panel2')).status,404)
+  f=flow.KeyboardOptionsFlow();f.hass=self.hass;f.config_entry=other
+  self.assertEqual((await f.async_step_init())['reason'],'inactive_entry')
  async def test_add_directly_to_key_three(self):
   f=await self.manager();r=await f.async_step_add();self.assertEqual(r['step_id'],'add')
   self.assertEqual(set(m.schema for m in r['data_schema'].schema),{'slot','name','kind','entity','icon','_nav'})
@@ -313,10 +327,10 @@ class DeviceManagerTests(HandlerTests):
   current=dict(name='home',device_3='climate.ac');f=await self.manager(current)
   await f.async_step_add(dict(slot='6',kind='standard',entity='light.lamp'))
   self.assertEqual(f.config_entry.data,current);self.assertNotIn('device_6',current)
- async def test_change_panel_name_keeps_devices(self):
+ async def test_legacy_name_and_devices_preserved(self):
   f=await self.manager(dict(name='home',device_3='climate.ac'))
-  await f.async_step_panel_name(dict(name='客厅面板'));r=await f.async_step_finish()
-  self.assertEqual(r['data'],dict(name='客厅面板',device_3='climate.ac'))
+  r=await f.async_step_finish()
+  self.assertEqual(r['data'],dict(name='home',device_3='climate.ac'))
  async def test_unconfigured_menu_cannot_open_phantom_device(self):
   f=await self.manager();r=await f.async_step_slot_3();self.assertEqual(r['step_id'],'devices');self.assertNotIn('slot_3',r['menu_options'])
 for name in list(HandlerTests.__dict__):

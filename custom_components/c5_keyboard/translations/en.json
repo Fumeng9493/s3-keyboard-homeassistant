@@ -3,12 +3,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Create keyboard panel",
-        "description": "Name this panel, then add devices individually.",
-        "data": {
-          "name": "Panel name",
-          "_nav": "Page navigation"
-        }
+        "title": "DialtaroKeyX1"
       },
       "mapping": {
         "title": "Composite device",
@@ -80,7 +75,7 @@
       },
       "devices": {
         "title": "Keyboard devices",
-        "description": "{panel}\n\n已添加 {count}/6 台设备。点击“＋ 添加设备”逐个添加并分配按键；点击已有设备可修改、换按键或删除。各页点击“保存设置”即可保存。",
+        "description": "已添加 {count}/6 台设备。点击“＋ 添加设备”逐个添加并分配按键；点击已有设备可修改、换按键或删除。各页点击“保存设置”即可保存。",
         "data": {
           "_nav": "Page navigation"
         }
@@ -133,13 +128,6 @@
           "_nav": "Page navigation"
         }
       },
-      "panel_name": {
-        "title": "Panel name",
-        "data": {
-          "name": "Panel name",
-          "_nav": "Page navigation"
-        }
-      },
       "remote": {
         "title": "Remote settings and calibration",
         "description": "Reported states take priority. With one-way IR, remember the last remote setting; this is not appliance feedback. Match temperature range and button cycle order to your model. Check recalibrate only after aligning these values with the appliance. Save the device list when finished.",
@@ -175,6 +163,9 @@
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
       "invalid_remote": "Invalid temperature range, step or choices.",
       "configuration_incomplete": "控制项尚未完整，请点击“下一步配置”完成；保存不会自动跳转。"
+    },
+    "abort": {
+      "single_instance_allowed": "DialtaroKeyX1 is already configured."
     }
   },
   "options": {
@@ -182,7 +173,6 @@
       "init": {
         "title": "Keyboard device slots",
         "data": {
-          "name": "Panel name",
           "device_1": "Slot 1 standard entity (leave empty for custom)",
           "kind_1": "Slot 1 configuration",
           "alias_1": "Slot 1 display name (optional)",
@@ -275,7 +265,7 @@
       },
       "devices": {
         "title": "Keyboard devices",
-        "description": "{panel}\n\n已添加 {count}/6 台设备。点击“＋ 添加设备”逐个添加并分配按键；点击已有设备可修改、换按键或删除。各页点击“保存设置”即可保存。",
+        "description": "已添加 {count}/6 台设备。点击“＋ 添加设备”逐个添加并分配按键；点击已有设备可修改、换按键或删除。各页点击“保存设置”即可保存。",
         "data": {
           "_nav": "Page navigation"
         }
@@ -328,13 +318,6 @@
           "_nav": "Page navigation"
         }
       },
-      "panel_name": {
-        "title": "Panel name",
-        "data": {
-          "name": "Panel name",
-          "_nav": "Page navigation"
-        }
-      },
       "remote": {
         "title": "Remote settings and calibration",
         "description": "Reported states take priority. With one-way IR, remember the last remote setting; this is not appliance feedback. Match temperature range and button cycle order to your model. Check recalibrate only after aligning these values with the appliance. Save the device list when finished.",
@@ -370,6 +353,9 @@
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
       "invalid_remote": "Invalid temperature range, step or choices.",
       "configuration_incomplete": "控制项尚未完整，请点击“下一步配置”完成；保存不会自动跳转。"
+    },
+    "abort": {
+      "inactive_entry": "Open the first enabled DialtaroKeyX1 entry."
     }
   }
 }

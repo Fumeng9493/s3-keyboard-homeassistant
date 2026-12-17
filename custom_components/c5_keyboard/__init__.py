@@ -39,7 +39,16 @@ async def async_setup(hass,config):
     await async_setup_panel(hass)
     return True
 
+def active_entry(hass):
+    # Configuration order is stable even when entries load concurrently.
+    return next((item for item in hass.config_entries.async_entries(DOMAIN)
+                 if item.disabled_by is None), None)
+
 async def async_setup_entry(hass,entry):
+    primary = active_entry(hass)
+    if primary is None or primary.entry_id != entry.entry_id:
+        # Keep legacy extra entries and their pairing stores dormant.
+        return True
     data=hass.data.setdefault(DOMAIN,{'entries':{}})
     store=Store(hass,1,DOMAIN+'.'+entry.entry_id+'.remote')
     remote=RemoteState(store,await store.async_load())

@@ -1,9 +1,10 @@
 {
   "domain": "c5_keyboard",
   "name": "DialtaroKeyX1",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "documentation": "https://github.com/Fumeng9493/s3-keyboard-homeassistant",
   "config_flow": true,
+  "single_config_entry": true,
   "dependencies": [
     "http",
     "panel_custom"

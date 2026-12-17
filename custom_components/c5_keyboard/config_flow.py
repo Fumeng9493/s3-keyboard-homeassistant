@@ -132,8 +132,8 @@ class DeviceManager(NavigationMixin):
     async def async_step_devices(self,user_input=None):
         options={'slot_'+str(i):'按键 '+str(i)+' · '+self._slot_name(i) for i in self._slots()}
         if len(options)<6:options['add']='＋ 添加设备'
-        options.update(panel_name='修改面板名称',finish='保存设置')
-        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'panel':self._draft.get('name','DialtaroKeyX1'),'count':str(len(self._slots()))})
+        options['finish']='保存设置'
+        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'count':str(len(self._slots()))})
     async def async_step_device(self,user_input=None):
         options={'devices':'← 返回设备列表','edit_device':'设备基本设置'}
         if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
@@ -256,19 +256,14 @@ class DeviceManager(NavigationMixin):
             if user_input.get('confirm') is True:self._clear_slot(self._draft,self._selected_slot)
             return await self.async_step_devices()
         return self.async_show_form(step_id='remove',data_schema=vol.Schema({vol.Required('confirm',default=False):bool}),description_placeholders={'device':self._slot_name(self._selected_slot)})
-    async def async_step_panel_name(self,user_input=None):
-        errors={}
-        if user_input is not None:
-            name=user_input.get('name','')
-            if isinstance(name,str) and 1<=len(name.strip())<=48:self._draft['name']=name.strip();return await self.async_step_devices()
-            errors['base']='invalid_devices'
-        return self.async_show_form(step_id='panel_name',data_schema=vol.Schema({vol.Required('name',default=self._draft['name']):vol.All(str,vol.Length(min=1,max=48))}),errors=errors)
     async def async_step_finish(self,user_input=None):
         return self.async_create_entry(title=self._draft['name'] if isinstance(self,KeyboardConfigFlow) else '',data=deepcopy(self._draft))
 
 class KeyboardConfigFlow(DeviceManager,MappingFlow,config_entries.ConfigFlow,domain=DOMAIN):
     VERSION=1
     async def async_step_user(self,user_input=None):
+        if self._async_current_entries():
+            return self.async_abort(reason='single_instance_allowed')
         errors={}
         if user_input is not None:
             # Accept already-open forms submitted by older plugin versions.
@@ -276,18 +271,20 @@ class KeyboardConfigFlow(DeviceManager,MappingFlow,config_entries.ConfigFlow,dom
                 try:
                     self._manager=False;return await self.begin(user_input,{})
                 except (ValueError,TypeError):errors['base']='invalid_devices'
-            else:
-                name=user_input.get('name','')
-                if isinstance(name,str) and 1<=len(name.strip())<=48:
-                    self._start_manager({'name':name.strip()});return await self.async_step_devices()
-                errors['base']='invalid_devices'
-        return self.async_show_form(step_id='user',data_schema=vol.Schema({vol.Required('name',default='DialtaroKeyX1'):vol.All(str,vol.Length(min=1,max=48))}),errors=errors)
+        if errors:
+            return self.async_show_form(step_id='user',data_schema=vol.Schema({}),errors=errors)
+        self._start_manager({'name':'DialtaroKeyX1'})
+        return await self.async_step_devices()
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):return KeyboardOptionsFlow()
 
 class KeyboardOptionsFlow(DeviceManager,MappingFlow,config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
+        from . import active_entry
+        primary = active_entry(self.hass)
+        if primary is None or primary.entry_id != self.config_entry.entry_id:
+            return self.async_abort(reason='inactive_entry')
         current=dict(self.config_entry.options or self.config_entry.data)
         if user_input is not None:
             try:
