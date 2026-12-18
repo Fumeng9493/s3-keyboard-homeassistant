@@ -9,7 +9,8 @@ except ImportError:
 from homeassistant.auth.permissions.const import POLICY_READ,POLICY_CONTROL
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
-from .icons import normalized
+from .icons import normalized, ICONS
+from contextlib import AsyncExitStack, asynccontextmanager
 from .profiles import layout, merge
 from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
@@ -18,6 +19,15 @@ from .remote_state import RemoteState
 from .labels import decorate as display_labels
 from homeassistant.helpers.storage import Store
 from .composite import entities as legacy_entities, slot_payload as legacy_payload, plan as legacy_plan, validate_mapping as legacy_validate
+
+@asynccontextmanager
+async def control_locks(panel, entities):
+    # Keep dependent service calls ordered without blocking unrelated devices.
+    locks = panel.setdefault("entity_locks", {})
+    async with AsyncExitStack() as stack:
+        for entity in sorted(set(entities)):
+            await stack.enter_async_context(locks.setdefault(entity, asyncio.Lock()))
+        yield
 
 def mapped_entities(c):return custom.entities(c) if c.get("kind")=="custom" else legacy_entities(c)
 def slot_payload(*args):return (custom.slot_payload if args[1].get("kind")=="custom" else legacy_payload)(*args)
@@ -181,7 +191,7 @@ class KeyboardPanelView(HomeAssistantView):
                 mapping=validate_mapping(mapping);user=request['hass_user']
                 if not all(user.permissions.check_entity(e,POLICY_READ) for e in mapped_entities(mapping)):
                     return self.json_message('Entity access denied',status_code=403)
-                async with panel['lock']:
+                async with control_locks(panel, mapped_entities(mapping)):
                     record=panel['pending'].get((serial,'custom_'+str(slot),option))
                     prior=record['value'] if record and record['expires']>time.monotonic() else None
                     public=slot_payload(self.hass,mapping,slot,user,POLICY_READ)
@@ -212,7 +222,7 @@ class KeyboardPanelView(HomeAssistantView):
             user=request['hass_user']
             if not user.permissions.check_entity(entity,POLICY_CONTROL) or not user.permissions.check_entity(entity,POLICY_READ):
                 return self.json_message('Entity access denied',status_code=403)
-            async with panel['lock']:
+            async with control_locks(panel, [entity, *media_actions.entities(values.get('media_'+str(slot),{}))]):
                 state=self.hass.states.get(entity)
                 if state is None:raise ValueError('设备不存在')
                 snapshot=state.as_dict()
@@ -252,7 +262,9 @@ class KeyboardNamesView(HomeAssistantView):
             raw.extend(chunk)
             if len(raw)>2048:return self.json_message('Request too large',status_code=413)
         try:
-            body=json.loads(raw);slot=body['slot'];name=body['name']
+            body=json.loads(raw);slot=body['slot'];name=body.get('name','')
+            if 'name' not in body and 'icon' not in body:raise ValueError('missing change')
+            if 'icon' in body and (not isinstance(body['icon'],str) or body['icon'] not in ICONS):raise ValueError('icon')
             if type(slot) is not int or not 1<=slot<=6 or not isinstance(name,str) or len(name)>32:raise ValueError('name')
             async with panel['lock']:
                 entry=panel['entry'];serial=getattr(request,'keyboard_serial',None);values=layout(entry,serial)
@@ -267,7 +279,8 @@ class KeyboardNamesView(HomeAssistantView):
                     if value.strip():aliases[key]=value.strip()
                     else:aliases.pop(key,None)
                 values['labels_'+str(slot)]=aliases
-                values['alias_'+str(slot)]=name.strip()
+                if 'name' in body:values['alias_'+str(slot)]=name.strip()
+                if 'icon' in body:values['icon_'+str(slot)]=body['icon']
                 self.hass.config_entries.async_update_entry(entry,options=merge(entry,serial,values))
             return self.json({'saved':True,'panel':response_payload(self.hass,entry,user,request)})
         except (ValueError,TypeError,KeyError):return self.json_message('Invalid name or slot',status_code=400)
