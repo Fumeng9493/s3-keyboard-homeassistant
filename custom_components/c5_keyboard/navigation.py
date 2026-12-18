@@ -1,5 +1,6 @@
 """Back navigation within HA's standard dialog, preserving the draft."""
 from copy import deepcopy
+from .profiles import layout, merge
 from functools import wraps
 import voluptuous as vol
 from homeassistant.helpers import selector
@@ -74,7 +75,7 @@ def navigable(method):
         # Commit complete edits without ending the flow or navigating away.
         # Incomplete multi-step creation requires an explicit Next action.
         if stay and previous and result.get('step_id') in ('devices','device') and not result.get('errors') and previous[-1]['result'].get('type')=='form':
-            self.hass.config_entries.async_update_entry(self.config_entry,options=deepcopy(self._draft))
+            self.hass.config_entries.async_update_entry(self.config_entry,options=merge(self.config_entry,getattr(self,"_keyboard",None),self._draft))
             for key,value in context.items():setattr(self,key,deepcopy(value))
             self._values=deepcopy(self._draft);self._current=deepcopy(self._draft)
             step=previous[-1]['result']['step_id']

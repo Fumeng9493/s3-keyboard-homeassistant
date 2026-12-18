@@ -5,6 +5,7 @@ from copy import deepcopy
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from .profiles import layout, merge
 from .const import DOMAIN, MAX_DEVICES
 from .composite import FIELDS,validate_mapping
 from . import devices,custom
@@ -132,8 +133,15 @@ class DeviceManager(NavigationMixin):
     async def async_step_devices(self,user_input=None):
         options={'slot_'+str(i):'按键 '+str(i)+' · '+self._slot_name(i) for i in self._slots()}
         if len(options)<6:options['add']='＋ 添加设备'
+        if isinstance(self, KeyboardOptionsFlow):
+            panel=getattr(self.hass,'data',{}).get(DOMAIN,{}).get('entries',{}).get(self.config_entry.entry_id,{})
+            links=getattr(panel.get('secure_links'),'links',{})
+            self._keyboard_choices=[None]+sorted(links)
+            if links:
+                for i,sn in enumerate(self._keyboard_choices):
+                    options['keyboard_'+str(i)]=sn or '默认布局'
         options['finish']='保存设置'
-        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'count':str(len(self._slots()))})
+        return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'count':str(len(self._slots())), 'selected_serial':getattr(self,'_keyboard',None) or '', **options})
     async def async_step_device(self,user_input=None):
         options={'devices':'← 返回设备列表','edit_device':'设备基本设置'}
         if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
@@ -257,7 +265,7 @@ class DeviceManager(NavigationMixin):
             return await self.async_step_devices()
         return self.async_show_form(step_id='remove',data_schema=vol.Schema({vol.Required('confirm',default=False):bool}),description_placeholders={'device':self._slot_name(self._selected_slot)})
     async def async_step_finish(self,user_input=None):
-        return self.async_create_entry(title=self._draft['name'] if isinstance(self,KeyboardConfigFlow) else '',data=deepcopy(self._draft))
+        return self.async_create_entry(title=self._draft['name'] if isinstance(self,KeyboardConfigFlow) else '',data=merge(self.config_entry,getattr(self,'_keyboard',None),self._draft) if isinstance(self,KeyboardOptionsFlow) else deepcopy(self._draft))
 
 class KeyboardConfigFlow(DeviceManager,MappingFlow,config_entries.ConfigFlow,domain=DOMAIN):
     VERSION=1
@@ -285,13 +293,27 @@ class KeyboardOptionsFlow(DeviceManager,MappingFlow,config_entries.OptionsFlow):
         primary = active_entry(self.hass)
         if primary is None or primary.entry_id != self.config_entry.entry_id:
             return self.async_abort(reason='inactive_entry')
-        current=dict(self.config_entry.options or self.config_entry.data)
+        current=layout(self.config_entry)
         if user_input is not None:
             try:
                 self._manager=False;return await self.begin(user_input,current)
             except (ValueError,TypeError):pass
         self._start_manager(current)
         return await self.async_step_devices()
+
+def _keyboard_step(index):
+    async def step(self,user_input=None):
+        choices=getattr(self,'_keyboard_choices',[])
+        if index>=len(choices):return await self.async_step_devices()
+        serial=choices[index]
+        panel=self.hass.data[DOMAIN]['entries'][self.config_entry.entry_id]
+        if serial and serial not in panel['secure_links'].links:return await self.async_step_devices()
+        self._keyboard=serial
+        self._start_manager(layout(self.config_entry,serial))
+        return await self.async_step_devices()
+    return step
+for i in range(17):
+    setattr(KeyboardOptionsFlow,'async_step_keyboard_'+str(i),_keyboard_step(i))
 
 def _slot_step(slot):
     async def step(self,user_input=None):

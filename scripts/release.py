@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新版直接打开六键设备设置，所有键盘共用一套布局，每台键盘仍使用自己的通信密钥。已有单套配置可直接沿用。若旧版有多套配置，仅使用首个已启用的配置，其余记录保留。切换启用状态后请重启 Home Assistant。更新后重启 Home Assistant 并刷新浏览器。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'支持按键盘序列号分别设置六个按键。原布局保留为默认布局，单独保存后按键盘生效。首页增加配对、密钥复制与停用。更新后重启 Home Assistant 并刷新浏览器。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

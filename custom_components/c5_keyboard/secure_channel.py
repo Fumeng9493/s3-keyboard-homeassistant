@@ -115,6 +115,8 @@ class ProvisionView(HomeAssistantView):
             if action not in ('create', 'revoke'): raise ValueError('Action')
             async with panel['lock']:
                 state = panel['secure_links']
+                if 'expected' in body and body['expected'] is not (serial in state.links):
+                    return web.Response(status=409)
                 links = deepcopy(state.links)
                 if action == 'revoke':
                     links.pop(serial, None)
@@ -185,6 +187,7 @@ class SecureView(HomeAssistantView):
             from . import KeyboardPanelView
             view = KeyboardPanelView(self.hass)
             decoded = DecodedRequest(user, body)
+            decoded.keyboard_serial = serial
             if body['op']=='labels':
                 from . import KeyboardNamesView
                 result=await KeyboardNamesView(self.hass).post(decoded,panel_id)

@@ -270,6 +270,21 @@ class DeviceManagerTests(HandlerTests):
   self.assertEqual((await self.view.get(Request(self.user),'panel2')).status,404)
   f=flow.KeyboardOptionsFlow();f.hass=self.hass;f.config_entry=other
   self.assertEqual((await f.async_step_init())['reason'],'inactive_entry')
+ async def test_keyboard_profiles_keep_six_keys_separate(self):
+  a,b='DialtaroKeyX1-000000000001','DialtaroKeyX1-000000000002'
+  self.hass.data['c5_keyboard']['entries']['panel1']['secure_links']=types.SimpleNamespace(links={a:{},b:{}})
+  f=await self.manager()
+  self.assertEqual((await f.async_step_keyboard_1())['description_placeholders']['selected_serial'],a)
+  await f.async_step_add(dict(slot='3',kind='standard',entity='climate.ac'))
+  f.config_entry.options=(await f.async_step_finish())['data']
+  await f.async_step_keyboard_2()
+  self.assertEqual(f._slots(),[])
+  await f.async_step_add(dict(slot='3',kind='standard',entity='light.lamp'))
+  f.config_entry.options=(await f.async_step_finish())['data']
+  await f.async_step_keyboard_1()
+  self.assertEqual(f._draft['device_3'],'climate.ac')
+  self.assertEqual(f.config_entry.options['keyboard_profiles'][b]['device_3'],'light.lamp')
+  self.assertNotIn('device_3',f.config_entry.options)
  async def test_add_directly_to_key_three(self):
   f=await self.manager();r=await f.async_step_add();self.assertEqual(r['step_id'],'add')
   self.assertEqual(set(m.schema for m in r['data_schema'].schema),{'slot','name','kind','entity','icon','_nav'})

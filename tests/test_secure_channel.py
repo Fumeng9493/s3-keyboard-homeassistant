@@ -156,7 +156,8 @@ class SecureTests(fixture.HandlerTests):
   with patch.object(secure,'PUBLIC_KEY',self.public):
    response=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
    self.assertEqual(self.decode(response,c,n)[0],200)
-  self.assertEqual(self.entry.options['labels_1']['power'],'Switch')
+  self.assertEqual(self.entry.options['keyboard_profiles'][self.serial]['labels_1']['power'],'Switch')
+  self.assertNotIn('labels_1',self.entry.options)
   self.assertEqual((await self.view.get({},self.panel)).status,403)
   self.assertEqual((await secure.ProvisionView(self.hass).post(fixture.Request(self.user,{'action':'policy','encrypted_only':False}),self.panel)).status,400)
  async def test_manufacturer_proof_and_replay(self):
