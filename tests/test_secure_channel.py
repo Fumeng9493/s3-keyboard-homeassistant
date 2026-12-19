@@ -250,5 +250,68 @@ class SecureTests(fixture.HandlerTests):
   with patch.dict(sys.modules,{'homeassistant.helpers.event':helper}),patch.object(sys.modules['homeassistant.core'],'callback',lambda fn:fn,create=True):
    self.assertEqual((await self.send_fast(self.message(pair,{'op':'watch','slot':1,'compact':True}))).status,200)
   self.assertEqual(unsub,[True])
+ def listeners(self, active):
+  helper=types.ModuleType('homeassistant.helpers.event')
+  def listen(hass,entities,callback):
+   active[callback]=set(entities)
+   return lambda:active.pop(callback)
+  helper.async_track_state_change_event=listen
+  return patch.dict(sys.modules,{'homeassistant.helpers.event':helper})
+ async def watch(self,pair,index,**kwargs):
+  packet=self.message(pair,dict(op='watch',slot=2,**kwargs),index)
+  response=await self.send_fast(packet)
+  self.assertEqual(response.status,200)
+  raw=pair[1].decrypt(response.body[:12],response.body[12:],secure.aad(b'R',self.panel,self.serial,pair[0],packet[33:45]))
+  self.assertEqual(raw[:2],b'\x00\xc8')
+  return json.loads(raw[2:])
+ async def test_watch_catches_changes_between_subscriptions(self):
+  pair=await self.open_fast('keyboard');listeners={}
+  with self.listeners(listeners):
+   await self.watch(pair,1,preload=True)
+   self.states['light.lamp'].attrs['brightness']=153
+   data=await asyncio.wait_for(self.watch(pair,2),1)
+   self.assertEqual(data['slots'][0]['controls'][1]['value'],60)
+   self.assertFalse(listeners)
+   task=asyncio.create_task(self.watch(pair,3))
+   await asyncio.sleep(0)
+   self.assertFalse(task.done())
+   self.assertEqual(list(listeners.values()),[{'light.lamp'}])
+   next(iter(listeners))(None)
+   await asyncio.wait_for(task,1)
+   self.assertFalse(listeners)
+ async def test_watch_wakes_on_control_and_expiration_without_events(self):
+  pair=await self.open_fast();listeners={}
+  with self.listeners(listeners):
+   await self.watch(pair,1,preload=True)
+   task=asyncio.create_task(self.watch(pair,2))
+   await asyncio.sleep(0)
+   self.assertTrue(listeners)
+   packet=self.message(pair,dict(op='control',slot=2,option='brightness',value=65))
+   self.assertEqual((await self.send_fast(packet)).status,200)
+   await asyncio.wait_for(task,1)  # Old watch may be discarded by the client.
+   data=await asyncio.wait_for(self.watch(pair,3),1)
+   self.assertEqual(data['slots'][0]['controls'][1]['requested_value'],65)
+   pending=self.hass.data['c5_keyboard']['entries'][self.panel]['pending']
+   pending[('light.lamp','brightness')]['expires']=time.monotonic()+.05
+   data=await asyncio.wait_for(self.watch(pair,4),1)
+   brightness=data['slots'][0]['controls'][1]
+   self.assertNotIn('pending',brightness);self.assertEqual(brightness['value'],50)
+   self.assertFalse(listeners);self.assertFalse(pending)
+ async def test_watch_revoked_entity_permissions_and_cleanup(self):
+  pair=await self.open_fast();listeners={}
+  with self.listeners(listeners):
+   await self.watch(pair,1,preload=True,compact=False)
+   self.permissions.check_entity=lambda e,p:e!='climate.ac'
+   data=await asyncio.wait_for(self.watch(pair,2,compact=False),1)
+   self.assertNotIn('controls',data['slots'][0])
+   task=asyncio.create_task(self.watch(pair,3,compact=False))
+   await asyncio.sleep(0)
+   self.assertEqual(list(listeners.values()),[{'light.lamp'}])
+   task.cancel()
+   with self.assertRaises(asyncio.CancelledError):
+    await task
+   self.assertFalse(listeners)
+   self.assertNotIn('watch_event',self.state.sessions[pair[0]])
+   self.assertFalse(self.state.sessions[pair[0]]['watching'])
 
 if __name__=='__main__':unittest.main(verbosity=2)

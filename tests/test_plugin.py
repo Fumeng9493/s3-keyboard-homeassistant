@@ -162,6 +162,56 @@ class UniversalTests(HandlerTests):
   return types.SimpleNamespace(as_dict=lambda:dict(entity_id=entity,state=status,attributes=attrs))
  def configure(self,controls):
   self.entry.data={'name':'通用面板','custom_1':self.custom.validate(dict(kind='custom',name='卧室空调',category='climate',controls=controls,pulse_interval=0))}
+ async def test_numeric_target_contract(self):
+  self.states['climate.ac'].attrs['target_temp_step']=.5
+  full=self.value(await self.view.get(Request(self.user),'panel1'))
+  for slot,key,expected in [(2,'brightness',(0,100,5,50)),(2,'color_temperature',(2700,6500,100,4000)),(1,'temperature',(16,30,.5,24))]:
+   request=Request(self.user);request.query={'slot':str(slot),'compact':'1'}
+   compact=self.value(await self.view.get(request,'panel1'))
+   for item in (compact['slots'][0],full['slots'][slot-1]):
+    c=next(x for x in item['controls'] if x['key']==key)
+    self.assertTrue(c['absolute'])
+    self.assertEqual(tuple(c[k] for k in ('minimum','maximum','step','value')),expected)
+    self.assertNotIn('absolute',item['controls'][0])
+  r=await self.view.post(Request(self.user,dict(slot=1,option='temperature',value=26.5)),'panel1')
+  self.assertEqual(r.status,200)
+  self.assertEqual(self.hass.services.async_call.call_args.args[2]['temperature'],26.5)
+  r=await self.view.post(Request(self.user,dict(slot=2,option='brightness',value=105)),'panel1')
+  self.assertEqual(r.status,400);self.assertEqual(self.hass.services.async_call.await_count,1)
+ async def test_absolute_requires_a_reliable_standard_target(self):
+  self.states['climate.ac'].attrs.pop('max_temp')
+  self.states['light.lamp'].attrs.pop('brightness')
+  self.entry.data.update(device_3='media_player.tv',media_3={'next':'button.next'},device_4='number.s')
+  self.states['media_player.tv']=self.state('media_player.tv',volume_level=.13,supported_features=4)
+  self.states['number.s']=self.state('number.s','4',min=0,max=10,step=3)
+  items=self.value(await self.view.get(Request(self.user),'panel1'))['slots']
+  for index,key in [(0,'temperature'),(1,'brightness'),(2,'track'),(3,'value')]:
+   c=next(x for x in items[index]['controls'] if x['key']==key)
+   self.assertNotIn('absolute',c)
+  self.assertTrue(next(x for x in items[2]['controls'] if x['key']=='volume')['absolute'])
+  self.configure([dict(label='温度',mode='buttons',up='button.temp_up',down='button.temp_down')])
+  for entity in ('button.temp_up','button.temp_down'):self.states[entity]=self.state(entity,'unknown')
+  c=self.value(await self.view.get(Request(self.user),'panel1'))['slots'][0]['controls'][0]
+  self.assertEqual(c['kind'],'number');self.assertNotIn('absolute',c)
+ async def test_reversal_and_independent_confirmation(self):
+  async def light():
+   panel=self.value(await self.view.get(Request(self.user),'panel1'))
+   return {c['key']:c for c in panel['slots'][1]['controls']}
+  for key,value in [('color_temperature',4100),('brightness',65),('brightness',60)]:
+   request=Request(self.user,dict(slot=2,option=key,value=value))
+   self.assertEqual((await self.view.post(request,'panel1')).status,200)
+  self.states['light.lamp'].attrs['brightness']=166  # 65%, an intermediate report
+  self.assertEqual((await light())['brightness']['requested_value'],60)
+  self.states['light.lamp'].attrs['brightness']=153
+  controls=await light()
+  self.assertNotIn('pending',controls['brightness'])
+  self.assertTrue(controls['color_temperature']['pending'])
+  self.states['light.lamp'].attrs.update(brightness=128,color_temp_kelvin=4100)
+  controls=await light()
+  self.assertNotIn('pending',controls['brightness'])
+  self.assertNotIn('pending',controls['color_temperature'])
+  await self.view.post(Request(self.user,dict(slot=2,option='brightness',delta=1)),'panel1')
+  self.assertEqual(self.hass.services.async_call.call_args.args[2]['brightness_pct'],55)
  async def test_custom_button_temperatures(self):
   self.configure([dict(label='温度',mode='buttons',up='button.temp_up',down='button.temp_down',up_label='升温',down_label='降温')])
   for e in ('button.temp_up','button.temp_down'):self.states[e]=self.state(e,'unknown')
@@ -182,6 +232,11 @@ class UniversalTests(HandlerTests):
   for _ in range(3):r=await self.view.post(Request(self.user,dict(slot=1,option='c1',delta=1)),'panel1')
   self.assertEqual(r.status,200);self.assertEqual(self.hass.services.async_call.call_args.args[2]['temperature'],27)
   c=self.value(r)['panel']['slots'][0]['controls'][0];self.assertEqual(c['value'],24);self.assertEqual(c['requested_value'],27)
+  for temp in (27,25):
+   self.states['climate.ac'].attrs['temperature']=temp
+   c=self.value(await self.view.get(Request(self.user),'panel1'))['slots'][0]['controls'][0]
+   self.assertNotIn('pending',c)
+   self.assertEqual(c['value'],temp)
  async def test_custom_readonly(self):
   self.configure([dict(label='室温',mode='readonly',feedback='sensor.room')]);self.states['sensor.room']=self.state('sensor.room','22')
   r=await self.view.post(Request(self.user,dict(slot=1,option='c1',delta=1)),'panel1');self.assertEqual(r.status,400);self.hass.services.async_call.assert_not_called()

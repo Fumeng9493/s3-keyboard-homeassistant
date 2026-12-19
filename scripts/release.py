@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'默认页仅显示键盘与配对管理，选择序列号后编辑按键。支持上位机按键盘保存设备图标。独立设备可并行控制，共用实体的操作保持顺序。更新后请重启 Home Assistant 并刷新浏览器。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'键盘和上位机可按步长即时预览目标值，连续调节优先发送最新目标。独立确认亮度、色温等控制项，补查状态订阅间隙内的变化。建议搭配键盘固件 0.5.164 和上位机 0.5.117。更新后请重启 Home Assistant，已有 DKX2 配对无需更换。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

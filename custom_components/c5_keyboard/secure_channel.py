@@ -229,12 +229,15 @@ class SecureView(HomeAssistantView):
                 if verified and requested in ('desktop','keyboard') and body['op'] == 'read':
                     role = requested
         except (ValueError, TypeError, KeyError, InvalidTag, InvalidSignature): return web.Response(status=401)
-        if body['op'] == 'watch':
+        watch = body['op'] == 'watch'
+        if watch:
             if session.get('watching'):
                 return web.Response(status=429)
             session['watching'] = True
             try:
-                if not body.pop("preload",False):await self.wait_change(panel_id, serial, body)
+                refresh = session.pop('refresh', False)
+                if not body.pop("preload",False) and not refresh:
+                    await self.wait_change(panel_id, serial, body, session)
             finally:
                 session['watching'] = False
             body['op'] = 'read'
@@ -253,38 +256,75 @@ class SecureView(HomeAssistantView):
                 from . import KeyboardNamesView
                 result=await KeyboardNamesView(self.hass).post(decoded,panel_id)
             else: result = await (view.get(decoded, panel_id) if body['op'] == 'read' else view.post(decoded, panel_id))
+        if session and body['op'] == 'control':
+            # Clients discard a watch started before a command. Wake it now,
+            # even if HA has not emitted a state event or the call failed.
+            session['refresh'] = True
+            if 'watch_event' in session:
+                session['watch_event'].set()
+        elif watch and result.status == 200:
+            session['watch_snapshot'] = hashlib.sha256(result.body).digest()
         prefix = state.open_session(serial,link,role) if role and result.status==200 and state.links.get(serial) is link else b''
         raw = result.status.to_bytes(2, 'big') + prefix + (result.body or b'null')
         response_nonce = b'R'+nonce[1:] if session else secrets.token_bytes(12)
         encrypted = cipher.encrypt(response_nonce, raw, aad(b'R', panel_id, serial, challenge, nonce))
         return web.Response(body=response_nonce+encrypted, content_type='application/octet-stream', headers={'Cache-Control':'no-store'})
 
-    async def wait_change(self, panel_id, serial, body):
+    async def wait_change(self, panel_id, serial, body, session):
         # One outstanding long poll per session. Controls have their own connection.
         from homeassistant.helpers.event import async_track_state_change_event
         from homeassistant.core import callback
-        from . import layout, mapped_entities, media_actions
-        panel = self.hass.data[DOMAIN]['entries'][panel_id]
+        from . import KeyboardPanelView, layout, mapped_entities, media_actions, POLICY_READ
+        user = await self.hass.auth.async_get_user(session['link']['user_id'])
+        panel = self.hass.data[DOMAIN]['entries'].get(panel_id)
+        if not panel or not user or not user.is_active or session.get('refresh'):
+            return
+        if not panel['secure_links'].live(session):
+            return
         values = layout(panel['entry'], serial)
+        decoded = DecodedRequest(user, body)
+        decoded.keyboard_serial = serial
         entities = set()
+        mapped = set()
         for i in range(1,7):
-            if body.get('compact') and body.get('slot') != i:
+            if decoded.query and decoded.query['slot'] != str(i):
                 continue
             name = str(i)
             if values.get('custom_'+name):
-                entities.update(mapped_entities(values['custom_'+name]))
+                targets = mapped_entities(values['custom_'+name])
+                if all(user.permissions.check_entity(e, POLICY_READ) for e in targets):
+                    mapped.add((serial, 'custom_'+name))
+                    entities.update(targets)
             elif values.get('device_'+name):
-                entities.add(values['device_'+name])
-            entities.update(media_actions.entities(values.get('media_'+name, {})))
+                targets = {values['device_'+name], *media_actions.entities(values.get('media_'+name, {}))}
+                if all(user.permissions.check_entity(e, POLICY_READ) for e in targets):
+                    entities.update(targets)
         changed = asyncio.Event()
         @callback
         def notify(event):
             changed.set()
         cancel = async_track_state_change_event(self.hass, list(entities), notify) if entities else None
+        session['watch_event'] = changed
         try:
-            await asyncio.wait_for(changed.wait(), 4)
-        except TimeoutError:
-            pass
+            # Subscribe before comparing the authorized view. Changes between
+            # two long polls, including a changed slot, return immediately.
+            now = time.monotonic()
+            current = await KeyboardPanelView(self.hass).get(decoded, panel_id)
+            if current.status != 200 or hashlib.sha256(current.body).digest() != session.get('watch_snapshot'):
+                return
+            # A timed-out target may never emit an HA state change.
+            deadline = now + 4
+            for key,record in panel['pending'].items():
+                if record['expires'] > now and (key[0] in entities or key[:2] in mapped):
+                    deadline = min(deadline, record['expires'])
+            # Some event loops fire timers up to one clock tick early.
+            while (remaining := deadline - time.monotonic()) > 0:
+                try:
+                    await asyncio.wait_for(changed.wait(), remaining)
+                    break
+                except TimeoutError:
+                    continue
         finally:
+            session.pop('watch_event', None)
             if cancel:
                 cancel()

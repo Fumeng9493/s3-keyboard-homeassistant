@@ -1,6 +1,6 @@
 """Authenticated local control panels for C5/DialtaroKeyX1s."""
 from __future__ import annotations
-import asyncio,json,time,re
+import asyncio,json,math,time,re
 from aiohttp import web
 try:
     from homeassistant.components.http import HomeAssistantView
@@ -34,13 +34,46 @@ def slot_payload(*args):return (custom.slot_payload if args[1].get("kind")=="cus
 def plan(*args):return (custom.plan if args[1].get("kind")=="custom" else legacy_plan)(*args)
 def validate_mapping(c):return custom.validate(c) if c.get("kind")=="custom" else legacy_validate(c)
 
+def apply_pending(pending, key, control):
+    """Retire only this target, so a later external change cannot revive it."""
+    record = pending.get(key)
+    if record is None:
+        return
+    current, target = control.get('value'), record['value']
+    matched = current == target
+    if devices.finite(current) and devices.finite(target):
+        matched = math.isclose(current, target, rel_tol=0, abs_tol=1e-8)
+    if matched or record['expires'] <= time.monotonic():
+        pending.pop(key, None)
+    else:
+        control.update(pending=True, requested_value=target)
+
+def absolute_number(domain, control):
+    """Only standard, writable numbers with a reliable local calculation base."""
+    if control.get('kind') != 'number' or not control.get('supported'):
+        return False
+    low, high, step, value = (control.get(k) for k in ('minimum','maximum','step','value'))
+    points = (low, high, step, value, control.get('requested_value', value))
+    if not all(devices.finite(x) and abs(x) <= 1e9 and round(x, 3) == x for x in points):
+        return False
+    if step <= 0 or high <= low or not all(low <= x <= high for x in points[3:]):
+        return False
+    if domain in ('number','input_number'):
+        # HA may reject off-grid values, including a clamped maximum.
+        return all(abs((x-low)/step - round((x-low)/step)) <= 1e-5 for x in (high, *points[3:]))
+    if domain in ('light','cover','fan','humidifier','media_player'):
+        return all(int(x) == x for x in points)
+    return domain in ('climate','water_heater')
+
 def response_payload(hass,entry,user,request):
-    data=panel_payload(hass,entry,user,getattr(request,"keyboard_serial",None));query=getattr(request,"query",{})
+    query=getattr(request,"query",{})
+    slot=None
     if query.get("compact")=="1":
         try:slot=int(query.get("slot",1))
         except (ValueError,TypeError):slot=1
-        data["slots"]=[s for s in data["slots"] if s["slot"]==slot]
-        keep={"custom_label","key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","display_value","display_requested_value","state_source","role","playback_state"}
+    data=panel_payload(hass,entry,user,getattr(request,"keyboard_serial",None),slot)
+    if slot is not None:
+        keep={"custom_label","key","label","value","unit","supported","pending","requested_value","kind","up_label","down_label","can_up","can_down","minimum","maximum","step","absolute","display_value","display_requested_value","state_source","role","playback_state"}
         for s in data["slots"]:
             s["controls"]=[{k:v for k,v in c.items() if k in keep} for c in s.get("controls",[])]
     return display_labels(data)
@@ -84,19 +117,19 @@ async def async_unload_entry(hass,entry):
     hass.data.get(DOMAIN,{}).get('entries',{}).pop(entry.entry_id,None)
     return True
 
-def panel_payload(hass,entry,user,serial=None):
+def panel_payload(hass,entry,user,serial=None,only_slot=None):
     values=layout(entry,serial);slots=[]
     runtime=hass.data.get(DOMAIN,{}).get('entries',{}).get(entry.entry_id,{})
     remote=runtime.get('remote')
+    pending=runtime.get('pending',{})
     for number in range(1,MAX_DEVICES+1):
+        if only_slot is not None and only_slot != number:
+            continue
         mapping=values.get('custom_'+str(number))
         if mapping:
             payload=slot_payload(hass,mapping,number,user,POLICY_READ)
-            pending=hass.data.get(DOMAIN,{}).get('entries',{}).get(entry.entry_id,{}).get('pending',{})
             for c in payload.get('controls',[]):
-                record=pending.get((serial,'custom_'+str(number),c['key']))
-                if record and record['expires']>time.monotonic() and c['value']!=record['value']:
-                    c.update(pending=True,requested_value=record['value'])
+                apply_pending(pending, (serial,'custom_'+str(number),c['key']), c)
             if remote:
                 for c in payload.get('controls',[]):remote.decorate(values,number,mapping,payload.get('kind'),c)
             if payload.get('reason')!='not_authorized':payload['name']=values.get('alias_'+str(number)) or payload.get('name','')
@@ -117,13 +150,12 @@ def panel_payload(hass,entry,user,serial=None):
         if not all(user.permissions.check_entity(e,POLICY_READ) for e in media_actions.entities(overrides)):
             slots.append({'slot':number,'configured':True,'available':False,'reason':'not_authorized'});continue
         controls=media_actions.controls(snapshot,overrides)
-        pending=hass.data.get(DOMAIN,{}).get('entries',{}).get(entry.entry_id,{}).get('pending',{})
-        for control in controls:
-            record=pending.get((entity,control['key']))
-            if record and record['expires']>time.monotonic() and control['value']!=record['value']:
-                control['pending']=True;control['requested_value']=record['value']
         if snapshot['state'] in ('unknown','unavailable'):
             for c in controls:c['value']=None
+        for control in controls:
+            apply_pending(pending, (entity,control['key']), control)
+            if absolute_number(entity.split('.')[0], control):
+                control['absolute']=True
         if remote:
             for c in controls:remote.decorate(values,number,None,entity.split('.')[0],c)
         slots.append({'slot':number,'configured':True,'entity_id':entity,'kind':entity.split('.',1)[0],
