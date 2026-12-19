@@ -5,7 +5,7 @@ one-use, short-lived and bound to a link key generation; HA restart invalidates
 all outstanding requests. Entity permissions are checked by the existing view.
 """
 from __future__ import annotations
-import json, re, secrets, time, hashlib
+import asyncio, json, re, secrets, time, hashlib
 from copy import deepcopy
 from aiohttp import web
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -34,6 +34,7 @@ class LinkState:
         self.audit = data.get('audit', [])[-128:] if data.get('schema') == 2 else []
         self.encrypted_only = True
         self.identity_only = data.get('identity_only', False) is True if data.get('schema') == 2 else False
+        self.sessions = {}
         self.challenges = {}
         self.last = {}
     async def save(self):
@@ -50,6 +51,44 @@ class LinkState:
         self.identity_only = identity_policy
         self.challenges = {k:v for k,v in self.challenges.items() if v[1] != serial}
         self.last.pop(serial, None)
+        self.sessions = {k:v for k,v in self.sessions.items()
+                         if v['serial'] != serial and not (identity_policy and not v['verified'])}
+
+    def open_session(self, serial, link, role):
+        now = time.monotonic()
+        self.sessions = {k:v for k,v in self.sessions.items()
+                         if self.live(v) and (v['serial'], v['role']) != (serial, role)}
+        if len(self.sessions) >= 64:
+            return b''
+        sid, key = secrets.token_bytes(32), secrets.token_bytes(32)
+        self.sessions[sid] = dict(serial=serial, role=role, link=link, verified=True,
+                                  cipher=AESGCM(key), counters=[0,0], born=now, active=now)
+        return b'SES2' + sid + key
+
+    def live(self, session):
+        now = time.monotonic()
+        return (self.links.get(session['serial']) is session['link']
+                and now-session['born'] < 900 and now-session['active'] < 120)
+
+    def decrypt_session(self, panel, serial, packet):
+        sid, nonce = packet[1:33], packet[33:45]
+        session = self.sessions.get(sid)
+        if not session or session['serial'] != serial or not self.live(session):
+            raise ValueError('Expired')
+        lane = 1 if nonce[:4] == b'QMON' else 0
+        seq = int.from_bytes(nonce[4:], 'big')
+        if nonce[:4] not in (b'QMON', b'QCMD') or seq <= session['counters'][lane]:
+            raise ValueError('Sequence')
+        cipher = session['cipher']
+        body = json.loads(cipher.decrypt(nonce, packet[45:], aad(b'Q', panel, serial, sid, nonce)))
+        if not isinstance(body, dict) or body.get('op') not in (('watch',) if lane else ('control','read','close')):
+            raise ValueError('Operation')
+        session['counters'][lane] = seq
+        if not lane:
+            session['active'] = time.monotonic()
+        if body['op'] == 'close':
+            del self.sessions[sid]
+        return session, sid, nonce, cipher, body
     def issue(self, serial):
         now = time.monotonic()
         self.challenges = {k:v for k,v in self.challenges.items() if now-v[0] < 30}
@@ -164,35 +203,88 @@ class SecureView(HomeAssistantView):
         if not state: return web.Response(status=404)
         try:
             packet = await bounded(request, 4096)
-            link, challenge, nonce = state.consume(serial, packet)
-            cipher = AESGCM(bytes.fromhex(link['key']))
-            body = json.loads(cipher.decrypt(nonce, packet[45:], aad(b'Q', panel_id, serial, challenge, nonce)))
-            verified = False
-            if isinstance(body,dict) and set(body)=={'payload','identity'}:
-                payload=body['payload']
-                if not isinstance(payload,str) or len(payload.encode('utf8'))>2048:raise ValueError('Payload')
-                digest=hashlib.sha256(aad(b'Q',panel_id,serial,challenge,nonce)+payload.encode('utf8')).digest()
-                verify_proof(body['identity'],PUBLIC_KEY,serial,digest)
-                verified=True
-                body=json.loads(payload)
-            elif link.get('identity_required') or state.identity_only:raise ValueError('Manufacturer identity proof required')
-            # Only authenticated packets consume a challenge. No await occurs
-            # between authentication and consumption, so concurrent replays lose.
-            state.finish(challenge, serial, link)
-            if not isinstance(body, dict) or body.get('op') not in (('read','control','labels') if verified else ('read','control')): raise ValueError('Operation')
+            session = None
+            role = None
+            if packet[:1] == b'\x02':
+                session, challenge, nonce, cipher, body = state.decrypt_session(panel_id, serial, packet)
+                link = session['link']
+            else:
+                link, challenge, nonce = state.consume(serial, packet)
+                cipher = AESGCM(bytes.fromhex(link['key']))
+                body = json.loads(cipher.decrypt(nonce, packet[45:], aad(b'Q', panel_id, serial, challenge, nonce)))
+                verified = False
+                if isinstance(body,dict) and set(body)=={'payload','identity'}:
+                    payload=body['payload']
+                    if not isinstance(payload,str) or len(payload.encode('utf8'))>2048:raise ValueError('Payload')
+                    digest=hashlib.sha256(aad(b'Q',panel_id,serial,challenge,nonce)+payload.encode('utf8')).digest()
+                    verify_proof(body['identity'],PUBLIC_KEY,serial,digest)
+                    verified=True
+                    body=json.loads(payload)
+                elif link.get('identity_required') or state.identity_only:raise ValueError('Manufacturer identity proof required')
+                # Only authenticated packets consume a challenge. No await occurs
+                # between authentication and consumption, so concurrent replays lose.
+                state.finish(challenge, serial, link)
+                if not isinstance(body, dict) or body.get('op') not in (('read','control','labels') if verified else ('read','control')): raise ValueError('Operation')
+                requested = body.pop('session', None)
+                if verified and requested in ('desktop','keyboard') and body['op'] == 'read':
+                    role = requested
         except (ValueError, TypeError, KeyError, InvalidTag, InvalidSignature): return web.Response(status=401)
+        if body['op'] == 'watch':
+            if session.get('watching'):
+                return web.Response(status=429)
+            session['watching'] = True
+            try:
+                if not body.pop("preload",False):await self.wait_change(panel_id, serial, body)
+            finally:
+                session['watching'] = False
+            body['op'] = 'read'
         user = await self.hass.auth.async_get_user(link['user_id'])
+        if self.state(panel_id, serial) is not state or (session and body['op'] != 'close' and
+                (state.sessions.get(challenge) is not session or not state.live(session))):
+            return web.Response(status=401)
         if not user or not user.is_active or state.links.get(serial) is not link: result = web.Response(status=403, text='User or link disabled')
         else:
             from . import KeyboardPanelView
             view = KeyboardPanelView(self.hass)
             decoded = DecodedRequest(user, body)
             decoded.keyboard_serial = serial
-            if body['op']=='labels':
+            if body['op']=='close': result=web.json_response({})
+            elif body['op']=='labels':
                 from . import KeyboardNamesView
                 result=await KeyboardNamesView(self.hass).post(decoded,panel_id)
             else: result = await (view.get(decoded, panel_id) if body['op'] == 'read' else view.post(decoded, panel_id))
-        raw = result.status.to_bytes(2, 'big') + (result.body or b'null')
-        response_nonce = secrets.token_bytes(12)
+        prefix = state.open_session(serial,link,role) if role and result.status==200 and state.links.get(serial) is link else b''
+        raw = result.status.to_bytes(2, 'big') + prefix + (result.body or b'null')
+        response_nonce = b'R'+nonce[1:] if session else secrets.token_bytes(12)
         encrypted = cipher.encrypt(response_nonce, raw, aad(b'R', panel_id, serial, challenge, nonce))
         return web.Response(body=response_nonce+encrypted, content_type='application/octet-stream', headers={'Cache-Control':'no-store'})
+
+    async def wait_change(self, panel_id, serial, body):
+        # One outstanding long poll per session. Controls have their own connection.
+        from homeassistant.helpers.event import async_track_state_change_event
+        from homeassistant.core import callback
+        from . import layout, mapped_entities, media_actions
+        panel = self.hass.data[DOMAIN]['entries'][panel_id]
+        values = layout(panel['entry'], serial)
+        entities = set()
+        for i in range(1,7):
+            if body.get('compact') and body.get('slot') != i:
+                continue
+            name = str(i)
+            if values.get('custom_'+name):
+                entities.update(mapped_entities(values['custom_'+name]))
+            elif values.get('device_'+name):
+                entities.add(values['device_'+name])
+            entities.update(media_actions.entities(values.get('media_'+name, {})))
+        changed = asyncio.Event()
+        @callback
+        def notify(event):
+            changed.set()
+        cancel = async_track_state_change_event(self.hass, list(entities), notify) if entities else None
+        try:
+            await asyncio.wait_for(changed.wait(), 4)
+        except TimeoutError:
+            pass
+        finally:
+            if cancel:
+                cancel()

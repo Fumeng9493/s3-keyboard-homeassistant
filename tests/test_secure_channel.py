@@ -189,4 +189,66 @@ class SecureTests(fixture.HandlerTests):
     with patch.object(secure,'PUBLIC_KEY',self.public):self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
    else:self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
 
+
+ async def open_fast(self,role='desktop'):
+  packet,c,n,_,_=await self.identity_packet({'op':'read','slot':1,'session':role})
+  with patch.object(secure,'PUBLIC_KEY',self.public):
+   r=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+  raw=AESGCM(self.key).decrypt(r.body[:12],r.body[12:],secure.aad(b'R',self.panel,self.serial,c,n))
+  self.assertEqual(raw[:6],b'\x00\xc8SES2')
+  self.assertTrue(json.loads(raw[70:])['slots'])
+  return raw[6:38],AESGCM(raw[38:70])
+ def message(self,pair,body,i=1):
+  sid,cipher=pair
+  nonce=(b'QMON' if body['op']=='watch' else b'QCMD')+i.to_bytes(8,'big')
+  return b'\x02'+sid+nonce+cipher.encrypt(nonce,json.dumps(body).encode(),secure.aad(b'Q',self.panel,self.serial,sid,nonce))
+ async def send_fast(self,packet):
+  return await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+ async def test_fast_control(self):
+  pair=await self.open_fast()
+  packet=self.message(pair,{'op':'control','slot':2,'option':'brightness','delta':1})
+  self.assertEqual((await self.send_fast(packet[:-1]+bytes([packet[-1]^1]))).status,401)
+  response=await self.send_fast(packet)
+  raw=pair[1].decrypt(response.body[:12],response.body[12:],secure.aad(b'R',self.panel,self.serial,pair[0],packet[33:45]))
+  self.assertTrue(json.loads(raw[2:])['accepted'])
+  self.assertEqual((await self.send_fast(packet)).status,401)
+  self.assertEqual(self.hass.services.async_call.call_count,1)
+ async def test_fast_roles_and_revocation(self):
+  pc=await self.open_fast()
+  kb=await self.open_fast('keyboard')
+  self.assertEqual((await self.send_fast(self.message(pc,{'op':'close'}))).status,200)
+  self.assertEqual((await self.send_fast(self.message(pc,{'op':'read'},2))).status,401)
+  self.assertEqual((await self.send_fast(self.message(kb,{'op':'read'}))).status,200)
+  await self.state.commit({},'revoke',self.serial,self.user.id)
+  self.assertFalse(self.state.sessions)
+  self.assertEqual((await self.send_fast(self.message(kb,{'op':'read'},2))).status,401)
+ async def test_fast_expiry(self):
+  for field in ('active','born'):
+   pair=await self.open_fast()
+   self.state.sessions[pair[0]][field]-=1000
+   self.assertEqual((await self.send_fast(self.message(pair,{'op':'read'}))).status,401)
+ async def test_fast_watch_independent(self):
+  pair=await self.open_fast()
+  event=asyncio.Event()
+  async def wait(*args):await event.wait()
+  with patch.object(self.secure,'wait_change',wait):
+   task=asyncio.create_task(self.send_fast(self.message(pair,{'op':'watch','slot':1})))
+   await asyncio.sleep(0)
+   self.assertFalse(task.done())
+   self.assertEqual((await self.send_fast(self.message(pair,{'op':'read'}))).status,200)
+   event.set()
+   self.assertEqual((await task).status,200)
+ async def test_fast_event_subscription(self):
+  pair=await self.open_fast()
+  helper=types.ModuleType('homeassistant.helpers.event')
+  unsub=[]
+  def listen(hass,entities,callback):
+   self.assertIn('climate.ac',entities)
+   callback(None)
+   return lambda:unsub.append(True)
+  helper.async_track_state_change_event=listen
+  with patch.dict(sys.modules,{'homeassistant.helpers.event':helper}),patch.object(sys.modules['homeassistant.core'],'callback',lambda fn:fn,create=True):
+   self.assertEqual((await self.send_fast(self.message(pair,{'op':'watch','slot':1,'compact':True}))).status,200)
+  self.assertEqual(unsub,[True])
+
 if __name__=='__main__':unittest.main(verbosity=2)
