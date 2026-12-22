@@ -421,6 +421,26 @@ class RemoteAndNavigationTests(HandlerTests):
    data=json.loads((base/filename).read_text(encoding='utf8'))
    for section in ('config','options'):
     for step in data[section]['step'].values():self.assertFalse(re.search(r'{[^}]+}',step.get('title','')))
+ async def test_compact_configuration_text(self):
+  import re
+  localized=[]
+  for filename in ('strings.json','frontend/strings.json','translations/zh-Hans.json','translations/en.json'):
+   words=json.loads((base/filename).read_text(encoding='utf8'))
+   localized.append(words)
+   for section in ('config','options'):
+    for name,step in words[section]['step'].items():
+     if name in ('device','remove'):
+      self.assertEqual(step['description'],'{device}')
+     else:self.assertNotIn('description',step)
+    self.assertTrue(words[section]['step']['remove']['data']['confirm'])
+    self.assertTrue(words[section]['step']['mapping']['data']['power_on'])
+  self.assertEqual(localized[0],localized[1])
+  self.assertEqual(localized[0],localized[2])
+  path=re.search(r'/c5-keyboard-assets/([\w.-]+\.js)',(base/'panel.py').read_text(encoding='utf8')).group(1)
+  js=(base/'frontend'/path).read_text(encoding='utf8')
+  self.assertNotIn('w.description)',js)
+  self.assertNotIn('"hint"',js)
+  self.assertIn('description_placeholders?.device',js)
  async def test_top_back_entry_and_invalid_form_back(self):
   f=await self.manager();r=await f.async_step_slot_1();self.assertEqual(next(iter(r['menu_options'])),'devices')
   r=await f.async_step_identity();self.assertIn('_nav',[m.schema for m in r['data_schema'].schema])

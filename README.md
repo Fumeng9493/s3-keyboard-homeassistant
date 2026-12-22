@@ -2,7 +2,12 @@
 
 Home Assistant 自定义集成，将 DialtaroKeyX1的六个按键和旋转编码器映射到智能家居设备。
 
-维护者 [@Fumeng9493](https://github.com/Fumeng9493)。集成版本 2.9.6，内部域名为 `c5_keyboard`。
+维护者 [@Fumeng9493](https://github.com/Fumeng9493)。集成版本 2.9.7，内部域名为 `c5_keyboard`。
+
+## 2.9.7 升级须知
+
+- 精简侧栏与原生配置页，移除设备、组合控制、遥控校准等页面的常驻说明。保留字段名称、操作结果、错误和删除目标。
+- 更新后重启 Home Assistant，重新打开设置页。无需更换密钥、重新配对或更新固件。
 
 ## 2.9.6 升级须知
 
