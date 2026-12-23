@@ -7,7 +7,7 @@ FIELDS={
  'state_entity':['climate'], 'mode_state':['sensor','select','input_select'], 'fan_state':['sensor','select','input_select'],
  'mode_select':['select','input_select'],'mode_up':TRIGGER,'mode_down':TRIGGER,
  'fan_select':['select','input_select'],'fan_up':TRIGGER,'fan_down':TRIGGER,
- 'temperature_value':['number','input_number'],'temperature_state':['sensor','number','input_number'],
+ 'temperature_value':['number','input_number'],'temperature_state':['sensor','number','input_number','select','input_select','climate'],
  'temperature_up':TRIGGER,'temperature_down':TRIGGER,
  'brightness_value':['number','input_number'],'brightness_up':TRIGGER,'brightness_down':TRIGGER,
  'color_temperature_value':['number','input_number'],'color_temperature_up':TRIGGER,'color_temperature_down':TRIGGER}
@@ -35,6 +35,24 @@ def number(s):
  try:
   v=float(s['state']);return v if math.isfinite(v) else None
  except (ValueError,TypeError,KeyError):return None
+def target_temperature(source):
+ # Some IR integrations expose their setpoint as "28 °C" or an attribute.
+ # Never substitute the measured room temperature or a mode/ordinal.
+ if not usable(source):return None
+ attrs=source.get('attributes',{})
+ values=[attrs.get('target_temperature'),attrs.get('target_temp'),attrs.get('set_temperature')]
+ if source.get('entity_id','').startswith('climate.'):
+  values.append(attrs.get('temperature'))
+ else:
+  values.append(source.get('state'))
+ for raw in values:
+  if isinstance(raw,str):
+   match=re.fullmatch(r'\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:°\s*[CF]?|℃|℉|度|摄氏度|[CF])?\s*',raw,re.I)
+   if not match:continue
+   raw=float(match.group(1).replace(',','.'))
+  if type(raw) in (int,float) and math.isfinite(raw) and -100<=raw<=200:return raw
+ return None
+
 def controls(hass,config):
  result=[]
  def add(key,label,value,supported,**extra):result.append(dict(key=key,label=label,value=value,supported=bool(supported),**extra))
@@ -53,9 +71,10 @@ def controls(hass,config):
  else:keys=[('brightness','亮度','%'),('color_temperature','色温','K')]
  for key,label,unit in keys:
   s=state(hass,config,key+'_value');feedback=state(hass,config,'temperature_state') if key=='temperature' else None
-  a=s.get('attributes',{}) if s else feedback.get('attributes',{}) if feedback else {};v=number(feedback)
-  if v is None:v=number(s)
-  if key=='temperature' and v is None and type(oa.get('temperature')) in (int,float):v=oa['temperature']
+  a=s.get('attributes',{}) if s else feedback.get('attributes',{}) if feedback else {}
+  v=number(s)
+  if key=='temperature':
+   v=next((value for source in (feedback,overall,s) if (value:=target_temperature(source)) is not None),None)
   add(key,label,v,usable(s) or any(usable(state(hass,config,key+'_'+d)) for d in ('up','down')),
       minimum=a.get('min',oa.get('min_temp')),maximum=a.get('max',oa.get('max_temp')),step=a.get('step',oa.get('target_temp_step',1)),unit=a.get('unit_of_measurement') or (feedback.get('attributes',{}).get('unit_of_measurement') if feedback else None) or (oa.get('temperature_unit') if key=='temperature' else None) or ('原值' if s else unit))
  for c in result:

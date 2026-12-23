@@ -43,7 +43,8 @@ def apply_pending(pending, key, control):
     matched = current == target
     if devices.finite(current) and devices.finite(target):
         matched = math.isclose(current, target, rel_tol=0, abs_tol=1e-8)
-    if matched or record['expires'] <= time.monotonic():
+    changed = 'baseline' in record and current != record['baseline']
+    if matched or changed or record['expires'] <= time.monotonic():
         pending.pop(key, None)
     else:
         control.update(pending=True, requested_value=target)
@@ -231,6 +232,8 @@ class KeyboardPanelView(HomeAssistantView):
                     if control is None or not control.get('supported',True):raise ValueError('control')
                     delta=body.get('delta')
                     if type(delta) is int and not control.get('can_up' if delta>0 else 'can_down',True):raise ValueError('direction')
+                    if record and 'baseline' in record and control.get('value') != record['baseline']:
+                        prior=None
                     if prior is not None:control.update(pending=True,requested_value=prior)
                     panel['remote'].decorate(values,slot,mapping,public.get('kind'),control)
                     adjusted,prediction=panel['remote'].prepare(values,slot,mapping,public.get('kind'),control,body)
@@ -247,7 +250,10 @@ class KeyboardPanelView(HomeAssistantView):
                             panel['remote'].commit(prediction,index+1,len(requests))
                     if not requests:panel['remote'].commit(prediction,0,0)
                     if value is not None and control.get('value') is not None:
-                        panel['pending'][(serial,'custom_'+str(slot),option)]={'value':value,'expires':time.monotonic()+5}
+                        record={'value':value,'expires':time.monotonic()+5}
+                        if mapping['kind']=='climate' and option=='temperature' and mapping.get('temperature_state'):
+                            record.update(baseline=control['value'],expires=time.monotonic()+1.5)
+                        panel['pending'][(serial,'custom_'+str(slot),option)]=record
                 return self.json({'accepted':True,'requested_value':value,'panel':response_payload(self.hass,panel['entry'],user,request)})
             entity=values.get('device_'+str(slot))
             if not entity:raise ValueError('设备位尚未配置')

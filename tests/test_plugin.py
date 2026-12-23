@@ -460,6 +460,59 @@ class RemoteAndNavigationTests(HandlerTests):
   await integration.async_unload_entry(self.hass,self.entry);await integration.async_setup_entry(self.hass,self.entry)
   self.assertTrue((await self.get())['power']['display_value'])
   await self.post('power',-1);self.assertFalse((await self.get())['power']['display_value'])
+ async def test_temperature_from_ir_setpoint_after_restart(self):
+  config=self.entry.data['custom_1']
+  config.update(temperature_state='sensor.ir_setpoint')
+  class Reading(State):
+   value='28 ℃'
+   def as_dict(self):return dict(entity_id=self.entity,state=self.value,attributes=self.attrs)
+  sensor=self.states['sensor.ir_setpoint']=Reading('sensor.ir_setpoint',current_temperature=19)
+  await integration.async_unload_entry(self.hass,self.entry);await integration.async_setup_entry(self.hass,self.entry)
+  request=Request(self.user);request.query={'compact':'1','slot':'1'}
+  temp=next(c for c in integration.response_payload(self.hass,self.entry,self.user,request)['slots'][0]['controls'] if c['key']=='temperature')
+  self.assertEqual((temp['value'],temp['display_value'],temp['state_source']),(28,28,'reported'))
+  response=await self.post('temperature',1)
+  self.assertEqual(self.value(response)['requested_value'],29)
+  sensor.value='27.5°C'
+  c=(await self.get())['temperature']
+  self.assertEqual(c['display_value'],27.5);self.assertFalse(c.get('pending'))
+  sensor.value='unknown';sensor.attrs.update(target_temperature='29.0')
+  self.assertEqual((await self.get())['temperature']['display_value'],29)
+  config['temperature_state']='climate.ac'
+  self.states['climate.ac']=State('climate.ac',temperature=28,current_temperature=20)
+  self.assertEqual((await self.get())['temperature']['display_value'],28)
+ async def test_missing_explicit_feedback_never_seeds_or_blocks_buttons(self):
+  self.entry.data['custom_1']['temperature_state']='sensor.ir_setpoint'
+  for val in (None,'unavailable','unknown','26–30','28%'):
+   if val is not None:
+    class Reading(State):
+     def as_dict(self):return dict(entity_id=self.entity,state=val,attributes={'current_temperature':26})
+    self.states['sensor.ir_setpoint']=Reading('sensor.ir_setpoint')
+   for delta in (1,-1):
+    before=self.hass.services.async_call.await_count
+    self.assertEqual((await self.post('temperature',delta)).status,200)
+    self.assertEqual(self.hass.services.async_call.await_count,before+1)
+    c=(await self.get())['temperature']
+    self.assertIsNone(c['display_value']);self.assertEqual(c['state_source'],'unknown')
+ async def test_all_device_pairs_and_terminal_save(self):
+  self.hass.config_entries.async_update_entry=lambda entry,**kw:setattr(entry,'options',kw['options'])
+  for icon in flow.ICONS.keys()-{'default'}:
+   f=await self.manager()
+   r=await f.async_step_add()
+   r=await f.async_step_add(r['data_schema'](dict(slot='2',kind='combined',icon=icon,name='test')))
+   if icon in ('climate','light'):
+    self.assertEqual(r['step_id'],'mapping')
+    r=await f.async_step_mapping(r['data_schema'](dict(name='test',power_on='button.on',_save_stay=True)))
+   else:
+    self.assertEqual(r['step_id'],'custom')
+    data=r['data_schema'](dict(name='test',count=1))
+    self.assertEqual(data['category'],flow.CATEGORIES.get(icon,icon))
+    r=await f.async_step_custom(data)
+    self.assertEqual(r['step_id'],'control')
+    r=await f.async_step_control(r['data_schema'](dict(label='test',mode='buttons',up='button.on',_save_stay=True)))
+   self.assertTrue(r.get('saved'),icon);self.assertEqual(self.entry.options['icon_2'],icon)
+   self.assertIn('custom_1',self.entry.options)
+   self.entry.options={}
  async def test_temperature_accumulates_and_stays_labeled_remote(self):
   await self.post('temperature',1);await self.post('temperature',1)
   c=(await self.get())['temperature'];self.assertEqual(c['display_value'],28);self.assertIsNone(c['value']);self.assertEqual(c['state_source'],'remote');self.assertEqual(c['role'],'temperature')

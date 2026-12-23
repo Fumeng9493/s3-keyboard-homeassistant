@@ -19,7 +19,7 @@
           "fan_up": "风速增加按钮",
           "fan_down": "风速减小按钮",
           "temperature_value": "目标温度设置实体（number）",
-          "temperature_state": "目标温度反馈",
+          "temperature_state": "目标温度反馈（设定温度）",
           "temperature_up": "温度＋按钮",
           "temperature_down": "温度－按钮",
           "brightness_value": "亮度数值实体",
@@ -152,7 +152,7 @@
       "invalid_mapping": "请检查名称和实体。按钮至少选一个方向；只显示项需要反馈；标准实体需要可用功能。",
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
       "invalid_remote": "Invalid temperature range, step or choices.",
-      "configuration_incomplete": "控制项尚未完整，请点击“下一步配置”完成；保存不会自动跳转。"
+      "configuration_incomplete": "请继续配置剩余控制项。"
     },
     "abort": {
       "single_instance_allowed": "DialtaroKeyX1 is already configured."
@@ -198,7 +198,7 @@
           "fan_up": "风速增加按钮",
           "fan_down": "风速减小按钮",
           "temperature_value": "目标温度设置实体（number）",
-          "temperature_state": "目标温度反馈",
+          "temperature_state": "目标温度反馈（设定温度）",
           "temperature_up": "温度＋按钮",
           "temperature_down": "温度－按钮",
           "brightness_value": "亮度数值实体",
@@ -331,7 +331,7 @@
       "invalid_mapping": "请检查名称和实体。按钮至少选一个方向；只显示项需要反馈；标准实体需要可用功能。",
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
       "invalid_remote": "Invalid temperature range, step or choices.",
-      "configuration_incomplete": "控制项尚未完整，请点击“下一步配置”完成；保存不会自动跳转。"
+      "configuration_incomplete": "请继续配置剩余控制项。"
     },
     "abort": {
       "inactive_entry": "Open the first enabled DialtaroKeyX1 entry."

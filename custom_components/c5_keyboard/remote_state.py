@@ -53,6 +53,10 @@ def identity(values,slot,mapping,control,config):
     raw=dict(source=source,option=role_for(mapping,control) or control['key'],profile={k:v for k,v in config.items() if not k.startswith('initial_')})
     return hashlib.sha256(json.dumps(raw,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
+def expects_temperature(mapping,role):
+    return role=='temperature' and mapping and mapping.get('kind')=='climate' and any(
+        mapping.get(field) for field in ('temperature_state','state_entity','temperature_value'))
+
 class RemoteState:
     def __init__(self,store,data=None):
         self.store=store;self.data={};self.dirty=False
@@ -81,6 +85,10 @@ class RemoteState:
         if enabled and role=='temperature':
             for field,setting in [('minimum','temperature_min'),('maximum','temperature_max'),('step','temperature_step')]:
                 if not finite(control.get(field)):control[field]=config[setting]
+        if expects_temperature(mapping,role) and reported is None:
+            control.update(display_value=None,state_source='unknown',pending=False)
+            control.pop('requested_value',None)
+            return
         if enabled and reported is not None and not pending:self.remember(key,reported)
         if pending:
             control.update(display_value=control.get('requested_value'),state_source='requested');return
@@ -104,6 +112,9 @@ class RemoteState:
             relative=item.get('mode')=='buttons'
         else:relative=role=='power' or not (mapping.get(role+'_select') or mapping.get(role+'_value'))
         if not relative:return body,None
+        if expects_temperature(mapping,role) and control.get('value') is None:
+            # Uncalibrated buttons can still send deltas without seeding a fictitious setpoint.
+            return body,None
         delta=body.get('delta')
         if delta is not None and (type(delta) is not int or not delta or abs(delta)>20):raise ValueError('delta')
         if role!='power' and ('value' in body or delta is None):raise ValueError('relative only')

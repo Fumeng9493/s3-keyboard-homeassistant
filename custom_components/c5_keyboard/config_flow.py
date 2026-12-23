@@ -1,5 +1,5 @@
 from __future__ import annotations
-from .icons import ICONS, normalized
+from .icons import ICONS, normalized, CATEGORIES, inferred_icon
 import voluptuous as vol
 from copy import deepcopy
 from homeassistant import config_entries
@@ -11,6 +11,15 @@ from .composite import FIELDS,validate_mapping
 from . import devices,custom
 from . import remote_state,media_actions
 from .navigation import NavigationMixin,navigable
+
+# Initial labels only. Previously saved labels and control counts always win.
+PRESETS={
+    'climate':('开关','模式','风速','温度'), 'light':('开关','亮度','色温'),
+    'media_player':('开关','音量','播放','切歌'), 'tv':('开关','音量','频道','信号源'),
+    'cover':('开合','开合度'), 'fan':('开关','风速','摇头'),
+    'switch':('开关',), 'socket':('开关',), 'lock':('门锁',),
+    'vacuum':('清扫','回充'), 'humidity':('开关','湿度'), 'temperature':('温度',),
+}
 
 def select(options):return selector.SelectSelector(selector.SelectSelectorConfig(options=options,mode="dropdown"))
 def optional_entity(fields,key,domains,current):
@@ -64,11 +73,14 @@ class MappingFlow:
                 self._custom=dict(kind='custom',name=user_input['name'],category=user_input['category'],pulse_interval=user_input['pulse_interval'],controls=[])
                 self._count=count;return await self.async_step_control()
             except (KeyError,ValueError,TypeError):errors['base']='invalid_mapping'
-        fields={vol.Required('name',default=current.get('name',self._values.get('alias_'+str(i),'我的设备'))):vol.All(str,vol.Length(min=1,max=48)),
-                vol.Required('category',default=current.get('category','climate')):select([{'value':d,'label':devices.LABELS.get(d,'自定义设备')} for d in custom.CATEGORIES]),
-                vol.Required('count',default=len(current.get('controls',[])) or 4):vol.All(int,vol.Range(min=1,max=8)),
+        icon=self._values.get('icon_'+str(i))
+        category=CATEGORIES.get(icon,icon)
+        if category not in custom.CATEGORIES:category=current.get('category','climate')
+        fields={vol.Required('name',default=current.get('name',self._values.get('alias_'+str(i),ICONS.get(icon,'我的设备')))):vol.All(str,vol.Length(min=1,max=48)),
+                vol.Required('category',default=category):select([{'value':d,'label':devices.LABELS.get(d,'自定义设备')} for d in custom.CATEGORIES]),
+                vol.Required('count',default=len(current.get('controls',[])) or len(PRESETS.get(icon,PRESETS['climate']))):vol.All(int,vol.Range(min=1,max=8)),
                 vol.Required('pulse_interval',default=current.get('pulse_interval',.15)):vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))}
-        return self.async_show_form(step_id='custom',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i)})
+        return self.async_show_form(step_id='custom',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i),'category':category} )
 
     async def async_step_control(self,user_input=None):
         i,_=self._todo[0];index=len(self._custom['controls']);errors={}
@@ -85,15 +97,18 @@ class MappingFlow:
             except (KeyError,TypeError,ValueError):errors['base']='invalid_mapping'
         old=self._current.get('custom_'+str(i),{}).get('controls',[])
         current=user_input if user_input is not None else old[index] if index<len(old) else {}
-        fields={vol.Required('label',default=current.get('label',['开关','模式','风速','温度'][index] if index<4 else '控制'+str(index+1))):vol.All(str,vol.Length(min=1,max=10)),
-                vol.Required('mode',default=current.get('mode','buttons')):select([{'value':'buttons','label':'两个方向的按钮 / 脚本 / 场景'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
+        icon=self._values.get('icon_'+str(i))
+        labels=PRESETS.get(icon,PRESETS['climate'])
+        fields={vol.Required('label',default=current.get('label',labels[index] if index<len(labels) else '控制'+str(index+1))):vol.All(str,vol.Length(min=1,max=10)),
+                vol.Required('mode',default=current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([{'value':'buttons','label':'两个方向的按钮 / 脚本 / 场景'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
         optional_entity(fields,'entity',devices.DOMAINS,current)
         for key in ('up','down'):optional_entity(fields,key,custom.TRIGGERS,current)
         optional_entity(fields,'feedback',devices.DOMAINS,current)
         for key,default in (('up_label','增加'),('down_label','减少'),('unit','')):
             fields[vol.Optional(key,default=current.get(key,default))]=vol.All(str,vol.Length(max=8))
         fields[vol.Optional('feedback_attribute',description={'suggested_value':current.get('feedback_attribute','')})]=str
-        fields[vol.Optional('role',default=current.get('role','auto'))]=select([{'value':role,'label':label} for role,label in [('auto','自动识别'),('power','空调开关'),('mode','空调模式'),('fan','空调风速'),('temperature','空调温度')]])
+        if self._custom.get('category')=='climate' or current.get('role') not in (None,'auto'):
+            fields[vol.Optional('role',default=current.get('role','auto'))]=select([{'value':role,'label':label} for role,label in [('auto','自动识别'),('power','空调开关'),('mode','空调模式'),('fan','空调风速'),('temperature','空调温度')]])
         return self.async_show_form(step_id='control',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i),'index':str(index+1),'count':str(self._count)})
 
     async def async_step_feature(self,user_input=None):
@@ -108,7 +123,7 @@ class MappingFlow:
         i,_=self._todo[0];old=self._current.get('custom_'+str(i),{}).get('controls',[]);index=len(self._custom['controls'])
         default=old[index].get('feature') if index<len(old) else None
         keys=[c['key'] for c in self._features]
-        return self.async_show_form(step_id='feature',data_schema=vol.Schema({vol.Required('feature',default=default if default in keys else keys[0]):select([{'value':c['key'],'label':c['label']} for c in self._features])}),errors=errors)
+        return self.async_show_form(step_id='feature',data_schema=vol.Schema({vol.Required('feature',default=default if default in keys else keys[0]):select([{'value':c['key'],'label':c['label']} for c in self._features])}),errors=errors,description_placeholders={'slot':str(i),'index':str(index+1),'count':str(self._count)})
 
     async def _append_control(self,c):
         self._custom['controls'].append(c)
@@ -160,7 +175,11 @@ class DeviceManager(NavigationMixin):
         free=[i for i in range(1,7) if i not in self._slots() or i==current_slot]
         fields={vol.Required('slot',default=str(current_slot or free[0])):select([{'value':str(i),'label':'按键 '+str(i)} for i in free]),
                 vol.Optional('name',description={'suggested_value':name} if name else {}):vol.All(str,vol.Length(max=32))}
-        fields[vol.Optional('icon',default=normalized(self._draft.get('icon_'+str(current_slot),'default')))]=select([{'value':k,'label':v} for k,v in ICONS.items()])
+        suffix=str(current_slot)
+        icon=normalized(self._draft.get('icon_'+suffix))
+        if icon=='default':
+            icon=inferred_icon(self._draft.get('device_'+suffix,''),self._draft.get('custom_'+suffix,{})) if current_slot else 'climate'
+        fields[vol.Required('icon',default=icon)]=select([{'value':k,'label':v} for k,v in ICONS.items() if k!='default'])
         return fields
     def _validate_identity(self,data,current_slot):
         raw=data.get('slot')
@@ -176,6 +195,12 @@ class DeviceManager(NavigationMixin):
         if user_input is not None:
             try:
                 slot,name=self._validate_identity(user_input,origin);kind=user_input.get('kind','standard');entity=user_input.get('entity','')
+                if kind=='combined':
+                    icon=user_input.get('icon')
+                    if icon not in ICONS or icon=='default':raise ValueError('icon')
+                    kind=icon if icon in ('climate','light') else 'custom'
+                    if existing.get('kind')=='custom' and icon==self._draft.get('icon_'+str(origin)):
+                        kind='custom'
                 if kind not in ('standard','climate','light','custom'):raise ValueError('kind')
                 if kind=='standard':
                     if not custom.entity_id(entity,devices.DOMAINS):raise ValueError('entity')
@@ -193,6 +218,8 @@ class DeviceManager(NavigationMixin):
                     if entity==current_entity and self._draft.get('media_'+str(origin)):
                         self._values['media_'+str(slot)]=deepcopy(self._draft['media_'+str(origin)])
                     return await self._mapping_done()
+                if existing.get('kind')==kind and self._draft.get('remote_'+str(origin)):
+                    self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                 if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
                     self._values['custom_'+str(slot)]=deepcopy(existing)
                     if self._draft.get('remote_'+str(origin)):self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
@@ -204,7 +231,8 @@ class DeviceManager(NavigationMixin):
         free=[i for i in range(1,7) if i not in self._slots() or i==origin]
         if not free:return await self.async_step_devices()
         fields=self._identity_fields(origin,self._draft.get('alias_'+str(origin),'') if origin else '')
-        fields[vol.Required('kind',default=kind)]=select([{'value':'standard','label':'标准实体（自动控制项）'},{'value':'climate','label':'组合空调（快捷配置）'},{'value':'light','label':'组合灯（快捷配置）'},{'value':'custom','label':'完全自定义（最多8项）'}])
+        fields[vol.Required('kind',default='standard' if kind=='standard' else 'combined')]=select([
+            {'value':'standard','label':'标准设备'},{'value':'combined','label':'组合设备'}])
         optional_entity(fields,'entity',devices.DOMAINS,{'entity':current_entity})
         return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors)
     async def async_step_identity(self,user_input=None):
