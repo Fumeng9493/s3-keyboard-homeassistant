@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'改善组合空调设定温度回读，按图标提供标准和组合两种配置方式，合并下一步和保存操作，更新配对与停用密钥入口，增加键盘品牌图标。请重启 Home Assistant 并刷新侧栏。无需重新配对或更新固件。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'修正组合空调的设定温度回读和风速候选，支持同名实体辨别和配置页实时显示设定值。请重启 Home Assistant 并刷新配置页。若之前把模式选成风速，请清空该项并重选。无需重新配对。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

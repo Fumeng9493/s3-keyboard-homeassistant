@@ -4,7 +4,8 @@ TRIGGER=['button','input_button','script','scene']
 FIELDS={
  'power_on':TRIGGER+['switch','input_boolean'], 'power_off':TRIGGER+['switch','input_boolean'],
  'power_state':['switch','input_boolean','binary_sensor','sensor'],
- 'state_entity':['climate'], 'mode_state':['sensor','select','input_select'], 'fan_state':['sensor','select','input_select'],
+ 'state_entity':['climate'], 'mode_state':['sensor','select','input_select','climate'],
+ 'fan_state':['sensor','select','input_select','climate','number','input_number','fan'],
  'mode_select':['select','input_select'],'mode_up':TRIGGER,'mode_down':TRIGGER,
  'fan_select':['select','input_select'],'fan_up':TRIGGER,'fan_down':TRIGGER,
  'temperature_value':['number','input_number'],'temperature_state':['sensor','number','input_number','select','input_select','climate'],
@@ -40,11 +41,13 @@ def target_temperature(source):
  # Never substitute the measured room temperature or a mode/ordinal.
  if not usable(source):return None
  attrs=source.get('attributes',{})
- values=[attrs.get('target_temperature'),attrs.get('target_temp'),attrs.get('set_temperature')]
- if source.get('entity_id','').startswith('climate.'):
-  values.append(attrs.get('temperature'))
- else:
-  values.append(source.get('state'))
+ domain=source.get('entity_id','').partition('.')[0]
+ targets=[attrs.get('target_temperature'),attrs.get('target_temp'),attrs.get('set_temperature')]
+ if domain in ('number','input_number'):
+  # The writable entity's state is its setpoint. Never revive a cached attribute.
+  values=[source.get('state')]
+ elif domain=='climate':values=[attrs.get('temperature'),*targets]
+ else:values=[*targets,source.get('state')]
  for raw in values:
   if isinstance(raw,str):
    match=re.fullmatch(r'\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:°\s*[CF]?|℃|℉|度|摄氏度|[CF])?\s*',raw,re.I)
@@ -52,6 +55,25 @@ def target_temperature(source):
    raw=float(match.group(1).replace(',','.'))
   if type(raw) in (int,float) and math.isfinite(raw) and -100<=raw<=200:return raw
  return None
+
+def read_choice(source,key):
+ if not usable(source):return None
+ domain=source.get('entity_id','').partition('.')[0]
+ attrs=source.get('attributes',{})
+ value=source.get('state')
+ if domain=='climate':
+  if key=='fan':value=attrs.get('fan_mode')
+  elif value=='off':return None
+ elif domain=='fan':
+  speed=attrs.get('percentage')
+  value=f'{speed}%' if speed is not None else attrs.get('preset_mode')
+ return value if value not in ('unknown','unavailable','',None) else None
+
+def numeric_attribute(value):
+ if isinstance(value,str):
+  try:value=float(value)
+  except ValueError:return None
+ return value if type(value) in (int,float) and math.isfinite(value) else None
 
 def controls(hass,config):
  result=[]
@@ -63,8 +85,10 @@ def controls(hass,config):
  if config['kind']=='climate':
   for key,label in [('mode','模式'),('fan','风速')]:
    s=state(hass,config,key+'_select');choices=s.get('attributes',{}).get('options',[]) if s else []
-   feedback=state(hass,config,key+'_state');reported=s.get('state') if s else feedback.get('state') if feedback else (overall.get('state') if key=='mode' and overall and overall.get('state')!='off' else oa.get('fan_mode') if key=='fan' else None)
-   if reported in ('unknown','unavailable'):reported=None
+   feedback=state(hass,config,key+'_state')
+   if key=='fan' and not str(config.get('fan_state','')).startswith('climate.') and config.get('fan_state') in (config.get('mode_select'),config.get('mode_state')):
+    feedback=None
+   reported=next((v for src in (feedback,s,overall) if (v:=read_choice(src,key)) is not None),None)
    add(key,label,reported,
        (usable(s) and bool(choices)) or any(usable(state(hass,config,key+'_'+d)) for d in ('up','down')),choices=choices)
   keys=[('temperature','温度','°C')]
@@ -74,9 +98,12 @@ def controls(hass,config):
   a=s.get('attributes',{}) if s else feedback.get('attributes',{}) if feedback else {}
   v=number(s)
   if key=='temperature':
-   v=next((value for source in (feedback,overall,s) if (value:=target_temperature(source)) is not None),None)
+   v=next((value for source in (feedback,s,overall) if (value:=target_temperature(source)) is not None),None)
   add(key,label,v,usable(s) or any(usable(state(hass,config,key+'_'+d)) for d in ('up','down')),
-      minimum=a.get('min',oa.get('min_temp')),maximum=a.get('max',oa.get('max_temp')),step=a.get('step',oa.get('target_temp_step',1)),unit=a.get('unit_of_measurement') or (feedback.get('attributes',{}).get('unit_of_measurement') if feedback else None) or (oa.get('temperature_unit') if key=='temperature' else None) or ('原值' if s else unit))
+      minimum=a.get('min',oa.get('min_temp')),maximum=a.get('max',oa.get('max_temp')),step=a.get('step',oa.get('target_temp_step',1)),unit=a.get('unit_of_measurement') or (feedback.get('attributes',{}).get('unit_of_measurement') if feedback else None) or (oa.get('temperature_unit') if key=='temperature' else None) or ('原值' if s and key!='temperature' else unit))
+  if key=='temperature':
+   for attr in ('minimum','maximum','step'):
+    result[-1][attr]=numeric_attribute(result[-1][attr])
  for c in result:
   key=c['key'];numeric=config.get(key+'_value');choice=config.get(key+'_select')
   c['kind']='toggle' if key=='power' else 'number' if numeric else 'choice' if choice else 'relative'
@@ -115,7 +142,9 @@ def plan(hass,config,option,body,pending=None):
  elif config.get(option+'_select'):
   entity=config[option+'_select'];choices=control['choices'];value=body.get('value')
   if delta is not None:
-   current=control['value'];value=choices[((choices.index(current) if current in choices else (-1 if delta>0 else 0))+delta)%len(choices)]
+   current=control['value']
+   if current not in choices:current=read_choice(state(hass,config,option+'_select'),option)
+   value=choices[((choices.index(current) if current in choices else (-1 if delta>0 else 0))+delta)%len(choices)]
   if value not in choices:raise ValueError('option')
   requests=[(entity.split('.')[0],'select_option',{'entity_id':entity,'option':value})]
  elif config.get(option+'_value'):

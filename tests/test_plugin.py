@@ -460,6 +460,51 @@ class RemoteAndNavigationTests(HandlerTests):
   await integration.async_unload_entry(self.hass,self.entry);await integration.async_setup_entry(self.hass,self.entry)
   self.assertTrue((await self.get())['power']['display_value'])
   await self.post('power',-1);self.assertFalse((await self.get())['power']['display_value'])
+ async def test_same_number_after_restart_and_external_changes(self):
+  class Setpoint(State):
+   value='28'
+   def as_dict(self):return dict(entity_id=self.entity,state=self.value,attributes=self.attrs)
+  mapping=dict(kind='climate',name='IR',temperature_state='number.target',temperature_value='number.target',mode_select='select.mode',mode_state='select.mode')
+  self.entry.data['custom_1']=mapping
+  self.states['select.mode']=State('select.mode',options=['on','off'])
+  temp=self.states['number.target']=Setpoint('number.target',min='16',max='30',step='1',target_temperature=26,current_temperature=19)
+  await integration.async_unload_entry(self.hass,self.entry);await integration.async_setup_entry(self.hass,self.entry)
+  request=Request(self.user);request.query={'compact':'1','slot':'1'}
+  def compact():
+   return next(c for c in integration.response_payload(self.hass,self.entry,self.user,request)['slots'][0]['controls'] if c['key']=='temperature')
+  c=compact()
+  self.assertEqual((c['value'],c['display_value'],c['state_source'],c['unit'],c['absolute']),(28,28,'reported','°C',True))
+  self.assertEqual(self.value(await self.post('temperature',1))['requested_value'],29)
+  self.assertEqual(compact()['display_value'],29)
+  temp.value='27'
+  self.assertEqual(compact()['display_value'],27)
+  self.assertFalse(compact().get('pending'))
+  temp.value='unknown'
+  self.assertIsNone(compact()['display_value'])
+  self.assertFalse(compact().get('absolute'))
+  temp.value='28.0';del mapping['temperature_state']
+  mapping['state_entity']='climate.ir'
+  self.states['climate.ir']=State('climate.ir',temperature=26)
+  self.assertEqual(compact()['display_value'],28)
+  temp.value='unavailable';self.assertEqual(compact()['display_value'],26)
+
+ async def test_distinct_fan_sources(self):
+  from c5_keyboard_test.composite import validate_mapping
+  mapping=self.entry.data['custom_1']
+  mapping.update(mode_state='climate.ir',fan_state='climate.ir')
+  self.states['climate.ir']=State('climate.ir',fan_mode='low')
+  c=await self.get()
+  self.assertEqual((c['mode']['display_value'],c['fan']['display_value']),('制冷','低速'))
+  class Reading(State):
+   def as_dict(self):return dict(entity_id=self.entity,state='3',attributes=self.attrs)
+  for source,expected in [('number.speed','3档'),('input_number.speed','3档'),('sensor.speed','3档'),('fan.ac','60%')]:
+   mapping['fan_state']=source;validate_mapping(mapping)
+   self.states[source]=Reading(source,percentage=60)
+   self.assertEqual((await self.get())['fan']['display_value'],expected)
+  mapping.update(mode_state='select.mode',fan_state='select.mode',state_entity='climate.ir')
+  self.states['select.mode']=State('select.mode',options=['on','off'])
+  self.assertEqual((await self.get())['fan']['display_value'],'低速')
+
  async def test_temperature_from_ir_setpoint_after_restart(self):
   config=self.entry.data['custom_1']
   config.update(temperature_state='sensor.ir_setpoint')

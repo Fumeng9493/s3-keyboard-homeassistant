@@ -15,7 +15,7 @@ from .profiles import layout, merge
 from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
 from . import devices,custom,media_actions
-from .remote_state import RemoteState
+from .remote_state import RemoteState, expects_temperature
 from .labels import decorate as display_labels
 from homeassistant.helpers.storage import Store
 from .composite import entities as legacy_entities, slot_payload as legacy_payload, plan as legacy_plan, validate_mapping as legacy_validate
@@ -131,6 +131,8 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
             payload=slot_payload(hass,mapping,number,user,POLICY_READ)
             for c in payload.get('controls',[]):
                 apply_pending(pending, (serial,'custom_'+str(number),c['key']), c)
+                if mapping.get('kind')=='climate' and c['key']=='temperature' and mapping.get('temperature_value') and absolute_number(mapping['temperature_value'].split('.')[0],c):
+                    c['absolute']=True
             if remote:
                 for c in payload.get('controls',[]):remote.decorate(values,number,mapping,payload.get('kind'),c)
             if payload.get('reason')!='not_authorized':payload['name']=values.get('alias_'+str(number)) or payload.get('name','')
@@ -251,7 +253,7 @@ class KeyboardPanelView(HomeAssistantView):
                     if not requests:panel['remote'].commit(prediction,0,0)
                     if value is not None and control.get('value') is not None:
                         record={'value':value,'expires':time.monotonic()+5}
-                        if mapping['kind']=='climate' and option=='temperature' and mapping.get('temperature_state'):
+                        if mapping['kind']=='climate' and option=='temperature' and expects_temperature(mapping,'temperature'):
                             record.update(baseline=control['value'],expires=time.monotonic()+1.5)
                         panel['pending'][(serial,'custom_'+str(slot),option)]=record
                 return self.json({'accepted':True,'requested_value':value,'panel':response_payload(self.hass,panel['entry'],user,request)})
