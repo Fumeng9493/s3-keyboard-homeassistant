@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'「键盘显示图标」更名为「键盘功能」，原配置保留。自定义和常用功能共用「＋ 添加标签」。组合设备取消顶部的主设备和遥控器选择框，直接在各标签里选择实体、动作或遥控指令。更新后重启 Home Assistant 并刷新侧栏，无需更新固件。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增标准设备时，选择实体后点「下一步配置」，再选择保留的标准功能、添加自定义标签并保存。已有标准设备从「配置控制项」调整标签，设备基本设置只编辑设备信息。无需重新配对或更新固件。升级后请重启 Home Assistant 并刷新侧栏。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

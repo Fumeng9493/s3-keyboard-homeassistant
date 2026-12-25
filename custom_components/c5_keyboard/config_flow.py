@@ -234,7 +234,7 @@ class DeviceManager(NavigationMixin):
         return self.async_show_menu(step_id='devices',menu_options=options,description_placeholders={'count':str(len(self._slots())), 'selected_serial':getattr(self,'_keyboard',None) or '', **options})
     async def async_step_device(self,user_input=None):
         options={'devices':'← 返回设备列表','edit_device':'设备基本设置'}
-        if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
+        options['configure']='配置控制项'
         mapping=self._draft.get('custom_'+str(self._selected_slot),{});kind=mapping.get('category',mapping.get('kind')) or self._draft.get('device_'+str(self._selected_slot),'').split('.')[0]
         if kind=='climate' and mapping:options['remote']='遥控记忆与校准'
         if self._draft.get('device_'+str(self._selected_slot),'').startswith('media_player.'):options['media']='影音播放动作'
@@ -310,15 +310,14 @@ class DeviceManager(NavigationMixin):
                 if name:self._values['alias_'+str(slot)]=name
                 if kind=='standard':
                     self._values['device_'+str(slot)]=entity
-                    if '_editor' in user_input:
-                        extra=editor.build(self.hass,user_input['_editor'],'附加项','custom',.15,kind='standard',
-                                           entity=entity,previous=self._values.get('extra_'+str(slot)))
-                        if extra:extra['editor']['icon']=self._values['icon_'+str(slot)]
-                        editor.assign(self._values,slot,extra)
                     if entity==current_entity and self._draft.get('remote_'+str(origin)):
                         self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                     if entity==current_entity and self._draft.get('media_'+str(origin)):
                         self._values['media_'+str(slot)]=deepcopy(self._draft['media_'+str(origin)])
+                    if step=='add' and user_input.get('_next'):
+                        return await self.async_step_standard()
+                    # An already open panel from before the split can still submit its tags.
+                    if '_editor' in user_input:self._apply_standard(user_input['_editor'])
                     return await self._mapping_done()
                 if existing.get('kind')==kind and self._draft.get('remote_'+str(origin)):
                     self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
@@ -337,8 +336,7 @@ class DeviceManager(NavigationMixin):
             {'value':'standard','label':'标准设备'},{'value':'combined','label':'组合设备'}])
         optional_entity(fields,'entity',devices.DOMAINS,{'entity':current_entity})
         return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors,
-            description_placeholders={'attributes':attribute_keys(),
-                'editor':editor.describe(self._draft,origin,'standard',(user_input or {}).get('_editor'))})
+            description_placeholders={'attributes':attribute_keys()})
     async def async_step_identity(self,user_input=None):
         origin=self._selected_slot;errors={}
         if user_input is not None:
@@ -355,9 +353,31 @@ class DeviceManager(NavigationMixin):
         return self.async_show_form(step_id='identity',data_schema=vol.Schema(self._identity_fields(origin,self._draft.get('alias_'+str(origin),''))),errors=errors)
     async def async_step_configure(self,user_input=None):
         slot=self._selected_slot;mapping=self._draft.get('custom_'+str(slot))
-        if not mapping:return await self.async_step_device()
-        self._origin=slot;self._pending_slot=slot;self._values=deepcopy(self._draft);self._current=deepcopy(self._draft);self._todo=[(slot,mapping['kind'])]
+        self._origin=slot;self._pending_slot=slot;self._values=deepcopy(self._draft)
+        if not mapping:
+            if self._values.get('device_'+str(slot)):return await self.async_step_standard()
+            return await self.async_step_device()
+        self._current=deepcopy(self._draft);self._todo=[(slot,mapping['kind'])]
         return await self.async_step_mapping()
+
+    def _apply_standard(self,data):
+        slot=self._pending_slot;suffix=str(slot)
+        extra=editor.build(self.hass,data,'附加项','custom',.15,kind='standard',
+                           entity=self._values['device_'+suffix],previous=self._values.get('extra_'+suffix))
+        if extra:extra['editor']['icon']=self._values.get('icon_'+suffix,'default')
+        editor.assign(self._values,slot,extra)
+
+    async def async_step_standard(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            try:
+                if '_editor' in user_input:self._apply_standard(user_input['_editor'])
+                return await self._mapping_done()
+            except (ValueError,TypeError,KeyError) as exc:errors['base']=editor_error(exc,'invalid_mapping')
+        return self.async_show_form(step_id='standard',data_schema=vol.Schema({}),errors=errors,
+            description_placeholders={'attributes':attribute_keys(),
+                'editor':editor.describe(self._values,self._pending_slot,'standard',(user_input or {}).get('_editor'))})
+
     async def _mapping_done(self):
         if not getattr(self,'_manager',False):
             return self.async_create_entry(title=self._values['name'] if isinstance(self,KeyboardConfigFlow) else '',data=self._values)

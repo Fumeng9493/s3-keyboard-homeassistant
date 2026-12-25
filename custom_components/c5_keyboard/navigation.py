@@ -8,7 +8,8 @@ import voluptuous as vol
 from homeassistant.helpers import selector
 
 class NavigationSchema(vol.Schema):
-    def __init__(self,forward,inputs=None,clear_missing=False):
+    def __init__(self,forward,inputs=None,clear_missing=False,*,step=None):
+        self.step=step
         self.forward=forward;inputs=inputs or {}
         fields={vol.Optional('_nav',default='continue'):selector.SelectSelector(selector.SelectSelectorConfig(options=[{'value':'continue','label':'继续 / 保存本页'},{'value':'back','label':'← 返回上一级'},{'value':'devices','label':'← 返回设备列表'}],mode='dropdown'))}
         for marker,validator in forward.schema.items():
@@ -24,10 +25,12 @@ class NavigationSchema(vol.Schema):
         if isinstance(data,dict) and data.get('_nav') in ('back','devices'):return {'_nav':data['_nav']}
         values=dict(data);values.pop('_nav',None);stay=values.pop('_save_stay',False)
         preview=values.pop('_preview',False)
+        advance=values.pop('_next',False)
         payload=values.pop('_editor',None)
         result=self.forward(values)
         fields=self.forward.schema
-        if payload is not None and ('state_entity' in fields or 'count' in fields or ('slot' in fields and 'kind' in fields)):
+        if self.step=='add' and advance is True and not stay:result['_next']=True
+        if payload is not None and (self.step=='standard' or 'state_entity' in fields or 'count' in fields or ('slot' in fields and 'kind' in fields)):
             try:editor.check_format(payload)
             except (ValueError,TypeError) as exc:raise vol.Invalid('invalid editor') from exc
             result['_editor']=payload
@@ -53,7 +56,7 @@ class NavigationMixin:
         self._nav_history=history
         return result
     def async_show_form(self,**kwargs):
-        if getattr(self,'_manager',False):kwargs['data_schema']=NavigationSchema(kwargs['data_schema'])
+        if getattr(self,'_manager',False):kwargs['data_schema']=NavigationSchema(kwargs['data_schema'],step=kwargs['step_id'])
         return self._nav_record(super().async_show_form(**kwargs))
     def async_show_menu(self,**kwargs):return self._nav_record(super().async_show_menu(**kwargs))
     async def _navigate_back(self,target):
@@ -68,7 +71,7 @@ class NavigationMixin:
         if result['step_id']=='devices':return await self.async_step_devices()
         if result['step_id']=='device':return await self.async_step_device()
         schema=result.get('data_schema')
-        if isinstance(schema,NavigationSchema):result['data_schema']=NavigationSchema(schema.forward,frame['inputs'],clear_missing=frame.get('clear_missing',False))
+        if isinstance(schema,NavigationSchema):result['data_schema']=NavigationSchema(schema.forward,frame['inputs'],clear_missing=frame.get('clear_missing',False),step=result['step_id'])
         return result
 
 def navigable(method):
@@ -90,7 +93,7 @@ def navigable(method):
             for key,value in context.items():setattr(self,key,deepcopy(value))
             self._values=deepcopy(self._draft);self._current=deepcopy(self._draft)
             step=previous[-1]['result']['step_id']
-            slot=int(user_input['slot']) if step in ('identity','add','edit_device') else getattr(self,'_pending_slot',None) if step in ('add','edit_device','mapping','custom','control','feature') else None
+            slot=int(user_input['slot']) if step in ('identity','add','edit_device') else getattr(self,'_pending_slot',None) if step in ('standard','mapping','custom','control','feature') else None
             if slot:
                 self._selected_slot=slot;self._origin=slot
                 for frame in previous:
@@ -105,7 +108,7 @@ def navigable(method):
             if 'preview' in page.get('description_placeholders',{}):
                 page['description_placeholders']=dict(page['description_placeholders'])
                 page['description_placeholders'].pop('preview')
-            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True)
+            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True,step=page['step_id'])
             previous[-1]['result']=page;previous[-1]['inputs']=deepcopy(user_input);previous[-1]['clear_missing']=True
             return page
         if stay and previous and not result.get('errors') and previous[-1]['result'].get('type')=='form':
@@ -116,7 +119,7 @@ def navigable(method):
                 elif hasattr(self,key):delattr(self,key)
             self._nav_history=previous
             page=dict(previous[-1]['result']);page.pop('saved',None);page['errors']={'base':'configuration_incomplete'}
-            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True)
+            schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True,step=page['step_id'])
             previous[-1]['result']=page
             return page
         return result

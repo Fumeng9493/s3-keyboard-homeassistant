@@ -118,6 +118,12 @@
           "icon": "键盘功能"
         }
       },
+      "standard": {
+        "title": "标准设备控制项",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
       "edit_device": {
         "title": "设备基本设置",
         "data": {
@@ -330,6 +336,12 @@
           "entity": "标准实体",
           "_nav": "页面导航",
           "icon": "键盘功能"
+        }
+      },
+      "standard": {
+        "title": "标准设备控制项",
+        "data": {
+          "_nav": "页面导航"
         }
       },
       "edit_device": {

@@ -21,7 +21,8 @@ for(const step_id of ["add","edit_device"]){
  for(const label of icons){
   change('icon',label);assert.deepEqual([...field('kind').options].map(o=>o.textContent),["标准"+label,"组合"+label]);
   change('kind','combined');assert.equal(field('entity').parentElement.hidden,true);check(true);assert(!('entity' in sent));
-  change('kind','standard');assert.equal(field('entity').parentElement.hidden,false);field('entity').value='ac';check(false);assert.equal(sent.entity,'climate.ac');
+  change('kind','standard');assert.equal(field('entity').parentElement.hidden,false);field('entity').value='ac';check(step_id==="add");assert.equal(sent.entity,'climate.ac');
+  assert.equal(!!sent._next,step_id==="add");assert(!sent._editor);assert(!root.querySelector(".tags"));
  }
 }
 for(const [step_id,index,next] of [["custom",0,true],["control",1,true],["control",2,false],["feature",1,true],["feature",2,false],["mapping",1,false]]){
@@ -237,14 +238,16 @@ async function testTags(){
  assert(root.querySelector(".tag-add").disabled);assert.equal(submit()._editor.items.length,4);
  root.querySelector(".danger").click();assert(!root.querySelector(".tag-add").disabled);
  features.push({key:"track",kind:"relative",label:"选集",supported:true});
- panel.flow={type:"form",step_id:"edit_device",data_schema:[make("icon",["tv"]),make("kind",["standard","combined"]),pick("entity","media_player","media_player.tv")],description_placeholders:info({kind:"standard"})};
+ panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv"})};
  panel.render();await tick();
+ assert.equal(root.querySelector("button.save").textContent,"保存设置");
+ assert.equal(panel.editor.source,"media_player.tv");
+ assert.deepEqual([...submit()._editor.items],[]);
  assert.equal(panel.editor.used,2);
  root.querySelector(".tag-add").click();await tick();
  update(tag("label"),"自定","input");tag("up").pick("button.next");
  assert.deepEqual([...submit()._editor.base],["volume","track"]);
- change("kind","combined");assert(!submit()._editor);
- change("kind","standard");await tick();assert.equal(submit()._editor.items[0].up,"button.next");
+ assert.equal(submit()._editor.items[0].up,"button.next");
  root.querySelector(".tag .danger").click();await tick();
  const base=root.querySelectorAll(".base-list input");
  assert.equal(base.length,2);

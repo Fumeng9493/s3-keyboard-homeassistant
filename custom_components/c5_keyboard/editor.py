@@ -40,7 +40,7 @@ def describe(values, slot, kind, raw=None):
                 data=editor_state(config, values.get('labels_'+suffix, {})))
     info['steps']={domain:sorted(keys) for domain,keys in custom.STEP_FEATURES.items()}
     if kind=='standard':
-        info['catalogs']={key:templates.catalog(key) for key in ICONS if key!='default'}
+        info['entity']=values.get('device_'+suffix,'')
     if kind in ('climate','light'):
         info['exclude']=['power']+(['temperature','mode','fan'] if kind=='climate' else ['brightness','color_temperature'])
     if raw is not None:
