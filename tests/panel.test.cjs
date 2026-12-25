@@ -107,6 +107,26 @@ panel.flow={type:"form",step_id:"mapping",description_placeholders:{kind:'climat
  attr('remote_device'),attr('fan_attribute'),attr('mode_attribute')
 ]};panel.render();
 assert.equal(panel.candidates(field('temperature_value'),'客厅 空调 温度')[0].r.id,'number.ac2');
+for(const path of ["frontend/strings.json","strings.json","translations/zh-Hans.json","translations/en.json"]){
+ const words=JSON.parse(fs.readFileSync(dir+"/"+path,"utf8"));
+ for(const scope of ["config","options"]){
+   const fields=words[scope].step.mapping.data;
+   assert.equal(fields.temperature_up,"温度升高按钮");
+   assert.equal(fields.temperature_down,"温度降低按钮");
+   assert(!Object.values(fields).some(text=>/[＋+－−-]/.test(text)));
+ }
+}
+for(const [name,label] of [["空调 温度＋","空调 温度升高"],["温度－","温度降低"],["音量 +","音量增加"],
+ ["风速−","风速减小"],["色温-","色温降低"],["亮度+","亮度增加"],["湿度-","湿度降低"],["电视 频道+","电视 下一频道"],
+ ["Wi-Fi 2.4G","Wi-Fi 2.4G"],["温度-5°C","温度-5°C"],["C++","C++"]]){
+ assert.equal(panel.buttonCaption(name),label);
+}
+for(const query of ["温度+","温度升高"]){
+ const rows=panel.candidates(field("temperature_up"),query);
+ assert.equal(rows.length,1);assert.equal(rows[0].r.id,"button.inc");
+ assert.equal(rows[0].r.label,"温度升高");
+}
+assert.equal(panel.records.get("button.dec").label,"温度降低");
 assert.equal(panel.candidates(field('temperature_state')).some(x=>x.r.id==='sensor.ambient'),false);
 assert.equal(panel.candidates(field('temperature_up')).some(x=>['button.dec','button.lamp'].includes(x.r.id)),false);
 const scope=root.querySelector('.scope select');scope.value='bed1';trigger(scope);
@@ -127,6 +147,8 @@ change('temperature_up_command','temp_up');
 assert.equal(submit().temperature_up_command,'temp_up');
 assert.equal(sent.temperature_attribute,'ac.target-temperature');
 field("temperature_up").pick("button.inc");
+assert.equal(field("temperature_up").value,"温度升高");
+assert.equal(submit().temperature_up,"button.inc");
 assert(!('temperature_up_command' in submit()));
 assert(!('remote_device' in sent));
 field("temperature_value").value="温度";trigger(field("temperature_value"),"input");key(field("temperature_value"),"ArrowDown");key(field("temperature_value"),"Enter");
@@ -357,7 +379,7 @@ async function testRemovalAndClose(){
  const view=w.document.createElement("dialtarokeyx1-settings-v"+version);
  w.document.body.append(view);
  const host=view.shadowRoot;
- const listing={type:"menu",step_id:"devices",flow_id:"a",description_placeholders:{selected_serial:sn},menu_options:{keyboard_0:"默认布局",keyboard_1:sn,add:"＋ 添加设备"}};
+ const listing={type:"menu",step_id:"devices",flow_id:"a",description_placeholders:{selected_serial:sn},menu_options:{keyboard_0:"默认布局",keyboard_1:sn,add:"添加设备"}};
  const removal=()=>({type:"form",step_id:"remove",flow_id:"a",description_placeholders:{device:"灯"},data_schema:[{name:"confirm",type:"boolean",default:false}]});
  const calls=[];
  view._hass={user:{is_admin:true},states:{},callApi:async(method,url,data)=>{

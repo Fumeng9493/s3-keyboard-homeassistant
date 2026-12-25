@@ -222,7 +222,7 @@ class DeviceManager(NavigationMixin):
         return name or entity or '未命名设备'
     async def async_step_devices(self,user_input=None):
         options={'slot_'+str(i):'按键 '+str(i)+' · '+self._slot_name(i) for i in self._slots()}
-        if len(options)<6:options['add']='＋ 添加设备'
+        if len(options)<6:options['add']='添加设备'
         if isinstance(self, KeyboardOptionsFlow):
             panel=getattr(self.hass,'data',{}).get(DOMAIN,{}).get('entries',{}).get(self.config_entry.entry_id,{})
             links=getattr(panel.get('secure_links'),'links',{})
