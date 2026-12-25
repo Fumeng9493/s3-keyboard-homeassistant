@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'所有设备统一使用自定义标签，移除「选择功能」和「标准功能」勾选区。新增设备从空白开始，点「＋ 添加标签」后再设置名称、动作和反馈。原有功能按标签显示，可改名、排序或删除。每台设备最多 8 个标签。更新后重启 Home Assistant 并刷新侧栏，无需重新配对或更新固件。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'所有设备新建或修改标签时，名称最多 5 个字符，汉字、字母和数字合计。已有长标签可原样保留。每台设备仍可配置 8 个标签。升级后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

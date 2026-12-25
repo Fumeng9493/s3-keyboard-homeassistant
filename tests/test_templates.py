@@ -22,7 +22,7 @@ class TemplateTests(unittest.TestCase):
                 self.assertTrue(set(templates.domains(icon)) <= set(devices.DOMAINS))
                 for c in items:
                     self.assertRegex(c["id"], r"^[a-z][a-z0-9_]{0,22}$")
-                    self.assertTrue(1 <= len(c["label"]) <= 10)
+                    self.assertTrue(1 <= len(c["label"]) <= 5)
                     self.assertLessEqual(len(c["label"].encode()), 30)
                     self.assertLessEqual(len(c["up_label"]), 8)
                     self.assertLessEqual(len(c["down_label"]), 8)

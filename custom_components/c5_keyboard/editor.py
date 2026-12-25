@@ -9,6 +9,23 @@ from .icons import ICONS, inferred_icon
 from .remote_commands import command_name
 
 
+MAX_LABEL_LENGTH = 5
+
+
+def check_label(label, previous=None):
+    # Keep existing labels readable without allowing new oversized names.
+    if (not isinstance(label,str) or not label.isprintable() or not label.strip()
+            or len(label.strip().encode())>30 or len(label.strip())>10
+            or (len(label.strip())>MAX_LABEL_LENGTH and label.strip()!=previous)):
+        raise ValueError('invalid_label')
+
+
+def legacy_labels(config, aliases):
+    labels = {c['key']: c['label'] for c in config.get('controls',[]) if c.get('key')}
+    labels.update(aliases or {})
+    return {key:value for key,value in labels.items() if len(value)>MAX_LABEL_LENGTH}
+
+
 def feature_list(hass, entity):
     """Only expose control metadata. Don't pass all attributes to the client."""
     state = custom.snapshot(hass, entity)
@@ -37,6 +54,7 @@ def describe(values, slot, kind, raw=None, *, new_standard=False):
     info = dict(kind=kind, icon=icon, domains=devices.DOMAINS, actions=custom.TRIGGERS,
                 titles=ICONS, primary_domains=templates.domains(icon), catalog=templates.catalog(icon),
                 data=editor_state(config, values.get('labels_'+suffix, {})))
+    info['legacy_labels']=legacy_labels(config,values.get('labels_'+suffix))
     info['steps']={domain:sorted(keys) for domain,keys in custom.STEP_FEATURES.items()}
     if kind!='custom':
         info['aliases']=values.get('labels_'+suffix,{})
@@ -62,7 +80,7 @@ def check_format(data):
         raise ValueError('invalid_editor')
 
 
-def tag_layout(data):
+def tag_layout(data, legacy):
     """Keep native command keys stable while interleaving them with custom tags."""
     base, order, names = data.get('base'), data.get('order'), data.get('names')
     if not isinstance(base,list) or not all(isinstance(k,str) for k in base):
@@ -72,10 +90,8 @@ def tag_layout(data):
             or len(set(order))!=len(order) or sorted(order)!=sorted(expected)
             or not isinstance(names,dict) or set(names)!=set(base)):
         raise ValueError('invalid_base')
-    for label in names.values():
-        if (not isinstance(label,str) or not label.isprintable()
-                or not 1<=len(label.strip())<=10 or len(label.strip().encode())>30):
-            raise ValueError('invalid_label')
+    for key,label in names.items():
+        check_label(label,legacy.get(key))
     return dict(order=list(order), names={k:v.strip() for k,v in names.items()})
 
 
@@ -90,13 +106,14 @@ def ordered(controls, extra, aliases=None):
     return sorted(controls,key=lambda c:positions.get(c.get('key'),len(order)))
 
 
-def build(hass, data, name, category, interval, *, kind='custom', entity='', previous=None):
+def build(hass, data, name, category, interval, *, kind='custom', entity='', previous=None, aliases=None):
     check_format(data)
     items = data['items']
     extra = kind!='custom'
     if kind in composite.CARD_LABELS and 'base' in data:
         composite.selected_cards(kind,data['base'])
-    settings = tag_layout(data) if extra and ('order' in data or 'names' in data) else {}
+    legacy = legacy_labels(previous or {},aliases)
+    settings = tag_layout(data,legacy) if extra and ('order' in data or 'names' in data) else {}
     if not items:
         if data.get('base')==[]:raise ValueError('missing_tag')
         if not extra:raise ValueError('missing_tag')
@@ -123,8 +140,11 @@ def build(hass, data, name, category, interval, *, kind='custom', entity='', pre
         settings['remote_device'] = command_name(data['remote_device'])
     for item in items:
         label=item.get('label')
-        if not isinstance(label,str) or not label.strip() or len(label.strip())>10 or not label.isprintable() or len(label.strip().encode())>30:
-            raise ValueError('invalid_label')
+        # A saved custom tag can move, but cannot be duplicated to bypass the limit.
+        key=item.get('key')
+        prefix='x' if extra else 'c'
+        old=legacy.pop(key,None) if isinstance(key,str) and re.fullmatch(prefix+'[1-8]',key) else None
+        check_label(label,old)
         if item.get('mode')=='entity':
             source=item.get('entity')
             if not custom.entity_id(source,devices.DOMAINS):

@@ -151,13 +151,18 @@ class SecureTests(fixture.HandlerTests):
   self.assertEqual((await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)).status,401)
  async def test_saved_labels(self):
   self.hass.config_entries.async_update_entry=lambda entry,options:setattr(entry,'options',options)
-  body={'op':'labels','compact':False,'slot':1,'name':'Room','labels':{'power':'Switch'}}
+  body={'op':'labels','compact':False,'slot':1,'name':'Room','labels':{'power':'客厅总开关'}}
   packet,c,n,_,_=await self.identity_packet(body)
   with patch.object(secure,'PUBLIC_KEY',self.public):
    response=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
    self.assertEqual(self.decode(response,c,n)[0],200)
-  self.assertEqual(self.entry.options['keyboard_profiles'][self.serial]['labels_1']['power'],'Switch')
+  self.assertEqual(self.entry.options['keyboard_profiles'][self.serial]['labels_1']['power'],'客厅总开关')
   self.assertNotIn('labels_1',self.entry.options)
+  for label in ('Switch','客厅电源开关'):
+   packet,c,n,_,_=await self.identity_packet(dict(body,labels={'power':label}))
+   with patch.object(secure,'PUBLIC_KEY',self.public):
+    response=await self.secure.post(fixture.Request(None,packet),self.panel,self.serial)
+    self.assertEqual(self.decode(response,c,n)[0],400)
   for icon,status in [('light',200),('invalid',400)]:
    packet,c,n,_,_=await self.identity_packet({'op':'labels','slot':1,'icon':icon,'compact':False})
    with patch.object(secure,'PUBLIC_KEY',self.public):
@@ -166,7 +171,7 @@ class SecureTests(fixture.HandlerTests):
   profile=self.entry.options['keyboard_profiles'][self.serial]
   self.assertEqual(profile['alias_1'],'Room')
   self.assertEqual(profile['icon_1'],'light')
-  self.assertEqual(profile['labels_1']['power'],'Switch')
+  self.assertEqual(profile['labels_1']['power'],'客厅总开关')
   self.assertNotIn('icon_1',self.entry.options)
   self.assertEqual((await self.view.get({},self.panel)).status,403)
   self.assertEqual((await secure.ProvisionView(self.hass).post(fixture.Request(self.user,{'action':'policy','encrypted_only':False}),self.panel)).status,400)

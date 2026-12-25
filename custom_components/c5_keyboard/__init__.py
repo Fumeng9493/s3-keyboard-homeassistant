@@ -396,11 +396,13 @@ class KeyboardNamesView(HomeAssistantView):
                 current=panel_payload(self.hass,entry,user,serial)['slots']
                 item=next((x for x in current if x['slot']==slot and x.get('configured')),None)
                 if not item or not isinstance(labels,dict):raise ValueError('slot')
-                keys={x['key'] for x in item.get('controls',[])}
+                keys={x['key']:x.get('label') for x in item.get('controls',[])}
                 aliases=dict(values.get('labels_'+str(slot),{}))
                 for key,value in labels.items():
-                    if key not in keys or not isinstance(value,str) or len(value.encode())>30 or not value.isprintable() and value:raise ValueError('label')
-                    if value.strip():aliases[key]=value.strip()
+                    if key not in keys or not isinstance(value,str) or len(value.encode())>30 or (value and not value.isprintable()):raise ValueError('label')
+                    if value.strip():
+                        editor.check_label(value,aliases.get(key,keys[key]))
+                        aliases[key]=value.strip()
                     else:aliases.pop(key,None)
                 values['labels_'+str(slot)]=aliases
                 if 'name' in body:values['alias_'+str(slot)]=name.strip()

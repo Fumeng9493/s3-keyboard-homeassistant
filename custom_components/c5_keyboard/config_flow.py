@@ -91,7 +91,7 @@ class MappingFlow:
                 extra=self._values.get('extra_'+str(i))
                 if raw is not None:
                     extra=editor.build(self.hass,raw,'附加项','custom',user_input.get('pulse_interval',.15),
-                                       kind=kind,previous=extra)
+                                       kind=kind,previous=extra,aliases=self._values.get('labels_'+str(i)))
                 candidate=dict(user_input,kind=kind)
                 if raw is not None and 'base' in raw:
                     candidate['cards']=raw['base']
@@ -126,7 +126,8 @@ class MappingFlow:
         if user_input is not None:
             try:
                 if raw is not None:
-                    config=editor.build(self.hass,raw,user_input['name'],category,user_input['pulse_interval'],previous=current)
+                    config=editor.build(self.hass,raw,user_input['name'],category,user_input['pulse_interval'],previous=current,
+                                        aliases=self._values.get('labels_'+str(i)))
                     if user_input.get('_preview'):
                         info['preview']=json.dumps(editor.preview(self.hass,config),ensure_ascii=False)
                     else:
@@ -153,9 +154,12 @@ class MappingFlow:
 
     async def async_step_control(self,user_input=None):
         i,_=self._todo[0];index=len(self._custom['controls']);errors={}
+        old=self._current.get('custom_'+str(i),{}).get('controls',[])
+        saved_label=old[index].get('label','') if index<len(old) else ''
         if user_input is not None:
             try:
                 user_input.pop('_preview',None)
+                editor.check_label(user_input.get('label'),saved_label)
                 c=dict(user_input,key='c'+str(index+1))
                 if c.get('mode')=='entity':
                     s=custom.snapshot(self.hass,c.get('entity'))
@@ -164,11 +168,10 @@ class MappingFlow:
                     self._editing=c;self._features=choices;return await self.async_step_feature()
                 custom.validate(dict(self._custom,controls=self._custom['controls']+[c]))
                 return await self._append_control(c)
-            except (KeyError,TypeError,ValueError):errors['base']='invalid_mapping'
-        old=self._current.get('custom_'+str(i),{}).get('controls',[])
+            except (KeyError,TypeError,ValueError) as exc:errors['base']=editor_error(exc)
         current=user_input if user_input is not None else old[index] if index<len(old) else {}
         icon=self._values.get('icon_'+str(i))
-        fields={vol.Required('label',default=current['label'] if current.get('label') else vol.UNDEFINED):vol.All(str,vol.Length(min=1,max=10)),
+        fields={vol.Required('label',default=current['label'] if current.get('label') else vol.UNDEFINED):vol.All(str,vol.Length(min=1,max=max(editor.MAX_LABEL_LENGTH,len(saved_label)))),
                 vol.Required('mode',default=current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([{'value':'buttons','label':'按钮 / 脚本 / 场景'},{'value':'remote','label':'遥控器指令'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
         optional_entity(fields,'entity',devices.DOMAINS,current)
         for key in ('up','down'):optional_entity(fields,key,custom.TRIGGERS,current)
@@ -361,7 +364,8 @@ class DeviceManager(NavigationMixin):
     def _apply_standard(self,data):
         slot=self._pending_slot;suffix=str(slot)
         extra=editor.build(self.hass,data,'附加项','custom',.15,kind='standard',
-                           entity=self._values['device_'+suffix],previous=self._values.get('extra_'+suffix))
+                           entity=self._values['device_'+suffix],previous=self._values.get('extra_'+suffix),
+                           aliases=self._values.get('labels_'+suffix))
         if extra:extra['editor']['icon']=self._values.get('icon_'+suffix,'default')
         editor.assign(self._values,slot,extra)
 

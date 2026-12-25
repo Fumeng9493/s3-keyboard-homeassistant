@@ -226,6 +226,39 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.entry.options["extra_3"]["editor"]["base"], ["power"])
         self.assertEqual(self.entry.options["device_3"], "switch.power")
 
+    async def test_tag_label_limit_and_legacy_names(self):
+        data = dict(base=["power"], order=["power", "x1"], names={"power":"客厅总开关"},
+                    items=[action("卧室总开关")])
+        for label in ("123456", "客厅电源开关", "客厅灯123"):
+            for values in (dict(data, items=[action(label)]), dict(data, names={"power":label})):
+                page = await self.edit_lamp(values)
+                self.assertEqual(page["errors"]["base"], "invalid_label")
+        self.commit(await self.edit_lamp(data))
+        self.entry.options["labels_2"]["power"] = "客厅电源开关"
+        self.entry.options["extra_2"]["controls"][0]["label"] = "卧室电源开关"
+        await self.turn(2, "x1")
+        manager = await self.manager()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_configure()
+        spec = json.loads(page["description_placeholders"]["editor"])
+        self.assertEqual(spec["legacy_labels"], {"power":"客厅电源开关", "x1":"卧室电源开关"})
+        item = dict(action("卧室电源开关"), key="x1")
+        saved = dict(data, names={"power":"客厅电源开关"}, items=[item], order=["x1","power"])
+        for invalid in (dict(saved, items=[dict(item, label="书房电源开关")]),
+                        dict(saved, items=[item, item], order=["x1","x2","power"])):
+            self.assertEqual((await self.edit_lamp(invalid))["errors"]["base"], "invalid_label")
+        self.commit(await self.edit_lamp(saved))
+        self.assertEqual([c["label"] for c in (await self.slot(2))["controls"]], ["卧室电源开关","客厅电源开关"])
+
+    async def test_combined_label_length(self):
+        manager, page = await self.add_combined("climate")
+        data = dict(base=["mode"], names={"mode":"空调运行模式"}, items=[], order=["mode"])
+        args = dict(name="空调", state_entity="climate.ac", _editor=data, _save_stay=True)
+        page = await manager.async_step_mapping(page["data_schema"](args))
+        self.assertEqual(page["errors"]["base"], "invalid_label")
+        data["names"]["mode"] = "空调新模式"
+        self.commit(await manager.async_step_mapping(page["data_schema"](args)))
+
     async def test_standard_select_reorder_disable_and_remove_extra(self):
         data = dict(base=["brightness", "power"], items=[action("场景")])
         for base in (["brightness", "brightness"], ["missing"]):

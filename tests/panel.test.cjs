@@ -190,12 +190,21 @@ async function testTags(){
      panel.editor.plus.click();
      assert.equal(root.querySelectorAll(".tag").length,1);
      assert.equal(root.querySelector("[data-key=label]").value,"");
+     assert.equal(root.querySelector("[data-key=label]").maxLength,5);
      root.querySelector(".tag .danger").click();assert.equal(panel.editor.used,0);
    }
  }
  console.log("PASS all 12 categories x standard/combined: empty tag list, one add action, no fixed function selectors");
  const tag=(name,i=0)=>root.querySelectorAll(".tag")[i].querySelector('[data-key="'+name+'"]');
  const update=(input,value,event="change")=>{input.value=value;input.dispatchEvent(new w.Event(event,{bubbles:true}));};
+ panel.flow={type:"form",step_id:"custom",data_schema:[],description_placeholders:info({
+   data:{items:[{mode:"buttons",key:"c1",label:"客厅电源开关",up:"button.next",single:true}]},
+   legacy_labels:{c1:"客厅电源开关"}})};
+ panel.render();
+ assert.equal(tag("label").value,"客厅电源开关");
+ assert.equal(submit()._editor.items[0].key,"c1");
+ update(tag("label"),"卧室电源开关","input");assert.equal(submit(),null);
+ update(tag("label"),"卧室总开关","input");assert.equal(submit()._editor.items[0].label,"卧室总开关");
  panel.flow={type:"form",step_id:"custom",data_schema:[{name:"name",default:"客厅"},make("category",["media_player"]),{name:"count",type:"integer",default:4},{name:"pulse_interval",type:"float",default:.15}],description_placeholders:info()};
  panel.render();
  assert.equal(root.querySelector("button.save").textContent,"保存设置");
@@ -269,9 +278,10 @@ async function testTags(){
      assert(root.querySelector(".tag:last-child").contains(panel.cardGroups.get(role)));
      assert(![...panel.editor.choose.options].some(o=>o.value==="native:"+role));
    }
-   update(tag("label"),"总开关","input");
+   update(tag("label"),"空调电源开关","input");assert.equal(submit(),null);
+   update(tag("label"),"客厅总开关","input");
    const saved=submit()._editor;
-   assert.equal(saved.names.power,"总开关");
+   assert.equal(saved.names.power,"客厅总开关");
    assert.deepEqual([...saved.base],roles);
    assert.deepEqual([...saved.order],roles);
    root.querySelector(".tag .danger").click();

@@ -69,7 +69,7 @@
       "control": {
         "title": "Control settings",
         "data": {
-          "label": "Control label (1–10 characters)",
+          "label": "Control label (1–5 characters)",
           "mode": "Control mode",
           "entity": "Source entity",
           "up": "Clockwise / increase action",
@@ -191,7 +191,7 @@
       "control_limit": "Use up to 8 tags per device.",
       "invalid_base": "Check the tag functions and order.",
       "invalid_feature": "The device does not support this feature.",
-      "invalid_label": "Use 1–10 characters for the label and up to 8 for the unit.",
+      "invalid_label": "Use 1–5 characters for the label and up to 8 for the unit.",
       "missing_tag": "Add at least one tag.",
       "invalid_step": "Check the step size. Use positive integers for percentages and color temperature.",
       "missing_feedback": "Select a source for the read-only label."
@@ -290,7 +290,7 @@
       "control": {
         "title": "Control settings",
         "data": {
-          "label": "Control label (1–10 characters)",
+          "label": "Control label (1–5 characters)",
           "mode": "Control mode",
           "entity": "Source entity",
           "up": "Clockwise / increase action",
@@ -412,7 +412,7 @@
       "control_limit": "Use up to 8 tags per device.",
       "invalid_base": "Check the tag functions and order.",
       "invalid_feature": "The device does not support this feature.",
-      "invalid_label": "Use 1–10 characters for the label and up to 8 for the unit.",
+      "invalid_label": "Use 1–5 characters for the label and up to 8 for the unit.",
       "missing_tag": "Add at least one tag.",
       "invalid_step": "Check the step size. Use positive integers for percentages and color temperature.",
       "missing_feedback": "Select a source for the read-only label."

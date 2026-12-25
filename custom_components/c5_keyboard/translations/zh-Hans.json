@@ -69,7 +69,7 @@
       "control": {
         "title": "控制项设置",
         "data": {
-          "label": "此项显示名称（最多10字）",
+          "label": "此项显示名称（最多5字）",
           "mode": "操作方式",
           "entity": "功能来源实体",
           "up": "顺时针动作 / 增加按钮",
@@ -191,7 +191,7 @@
       "control_limit": "每台设备最多 8 个标签。",
       "invalid_base": "请检查标签的功能和顺序。",
       "invalid_feature": "设备不支持所选功能，请重新选择。",
-      "invalid_label": "请输入 1–10 个字的标签，单位最多 8 个字。",
+      "invalid_label": "请输入 1–5 个字的标签，单位最多 8 个字。",
       "missing_tag": "请至少添加一个标签。",
       "invalid_step": "请检查调节步长，百分比和色温需为正整数。",
       "missing_feedback": "请为只读标签选择显示内容。"
@@ -290,7 +290,7 @@
       "control": {
         "title": "控制项设置",
         "data": {
-          "label": "此项显示名称（最多10字）",
+          "label": "此项显示名称（最多5字）",
           "mode": "操作方式",
           "entity": "功能来源实体",
           "up": "顺时针动作 / 增加按钮",
@@ -412,7 +412,7 @@
       "control_limit": "每台设备最多 8 个标签。",
       "invalid_base": "请检查标签的功能和顺序。",
       "invalid_feature": "设备不支持所选功能，请重新选择。",
-      "invalid_label": "请输入 1–10 个字的标签，单位最多 8 个字。",
+      "invalid_label": "请输入 1–5 个字的标签，单位最多 8 个字。",
       "missing_tag": "请至少添加一个标签。",
       "invalid_step": "请检查调节步长，百分比和色温需为正整数。",
       "missing_feedback": "请为只读标签选择显示内容。"

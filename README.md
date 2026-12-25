@@ -2,7 +2,11 @@
 
 Home Assistant 自定义集成，将 DialtaroKeyX1 的六个按键和旋转编码器映射到智能家居设备。
 
-维护者 [@Fumeng9493](https://github.com/Fumeng9493)。集成版本 2.11.4，内部域名为 `c5_keyboard`。
+维护者 [@Fumeng9493](https://github.com/Fumeng9493)。集成版本 2.11.5，内部域名为 `c5_keyboard`。
+
+## 2.11.5 标签名称长度
+
+所有设备新建或修改标签时，名称最多 5 个字符，汉字、字母和数字合计。已有长标签可原样保留。每台设备仍可配置 8 个标签。升级后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。
 
 ## 2.11.4 统一使用自定义标签
 
