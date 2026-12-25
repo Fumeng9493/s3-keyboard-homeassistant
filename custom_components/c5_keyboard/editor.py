@@ -38,6 +38,8 @@ def describe(values, slot, kind, raw=None, *, new_standard=False):
                 titles=ICONS, primary_domains=templates.domains(icon), catalog=templates.catalog(icon),
                 data=editor_state(config, values.get('labels_'+suffix, {})))
     info['steps']={domain:sorted(keys) for domain,keys in custom.STEP_FEATURES.items()}
+    if kind!='custom':
+        info['aliases']=values.get('labels_'+suffix,{})
     if kind=='standard':
         info['entity']=values.get('device_'+suffix,'')
         if new_standard:info['data']['base']=[]
@@ -60,17 +62,45 @@ def check_format(data):
         raise ValueError('invalid_editor')
 
 
+def tag_layout(data):
+    """Keep native command keys stable while interleaving them with custom tags."""
+    base, order, names = data.get('base'), data.get('order'), data.get('names')
+    if not isinstance(base,list) or not all(isinstance(k,str) for k in base):
+        raise ValueError('invalid_base')
+    expected = base + ['x'+str(i+1) for i in range(len(data['items']))]
+    if (not isinstance(order,list) or not all(isinstance(k,str) for k in order)
+            or len(set(order))!=len(order) or sorted(order)!=sorted(expected)
+            or not isinstance(names,dict) or set(names)!=set(base)):
+        raise ValueError('invalid_base')
+    for label in names.values():
+        if (not isinstance(label,str) or not label.isprintable()
+                or not 1<=len(label.strip())<=10 or len(label.strip().encode())>30):
+            raise ValueError('invalid_label')
+    return dict(order=list(order), names={k:v.strip() for k,v in names.items()})
+
+
+def ordered(controls, extra, aliases=None):
+    settings=(extra or {}).get('editor',{})
+    order=settings.get('order',settings.get('base',[]))
+    positions={key:i for i,key in enumerate(order)}
+    names=settings.get('names',{}) if aliases is None else aliases
+    for item in controls:
+        if item.get('key') in names:
+            item.update(label=names[item['key']],custom_label=True)
+    return sorted(controls,key=lambda c:positions.get(c.get('key'),len(order)))
+
+
 def build(hass, data, name, category, interval, *, kind='custom', entity='', previous=None):
     check_format(data)
     items = data['items']
     extra = kind!='custom'
     if kind in composite.CARD_LABELS and 'base' in data:
         composite.selected_cards(kind,data['base'])
+    settings = tag_layout(data) if extra and ('order' in data or 'names' in data) else {}
     if not items:
         if data.get('base')==[]:raise ValueError('missing_tag')
         if not extra:raise ValueError('missing_tag')
-        if kind!='standard' or not data.get('base'):return None
-    settings = {}
+        if not settings and (kind!='standard' or not data.get('base')):return None
     if kind=='standard':
         available = {f['key'] for f in feature_list(hass,entity)}
         known = available | set((previous or {}).get('editor',{}).get('base',[]))
@@ -121,6 +151,9 @@ def assign(values, slot, config, *, extra=True):
         values.pop(key,None)
     # The editor imports Studio aliases before editing. Keeping old index-based
     # aliases after deletion/reorder would put a previous label on another action.
+    if extra and config and 'names' in config.get('editor',{}):
+        # Use the same label store as the keyboard and desktop rename action.
+        values['labels_'+suffix]=config['editor'].pop('names')
     aliases=values.get('labels_'+suffix,{})
     prefix='x' if extra else 'c'
     for identifier in list(aliases):

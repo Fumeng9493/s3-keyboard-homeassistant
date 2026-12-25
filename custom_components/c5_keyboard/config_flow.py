@@ -98,10 +98,10 @@ class MappingFlow:
                 elif raw is None:
                     previous=self._current.get('custom_'+str(i),{})
                     if 'cards' in previous:candidate['cards']=previous['cards']
-                mapping=validate_mapping(candidate,preview=preview,allow_empty=bool(extra))
+                mapping=validate_mapping(candidate,preview=preview,allow_empty=bool(extra and extra.get('controls')))
                 if preview:
                     items=json.loads(feedback_preview(self.hass,mapping))+editor.preview(self.hass,extra)
-                    info['preview']=json.dumps(items,ensure_ascii=False)
+                    info['preview']=json.dumps(editor.ordered(items,extra),ensure_ascii=False)
                 else:
                     if raw is not None:editor.assign(self._values,i,extra)
                     self._values['custom_'+str(i)]=mapping
@@ -253,9 +253,10 @@ class DeviceManager(NavigationMixin):
             base=json.loads(info.get('preview','[]'))
             if not mapping:
                 chosen=extra.get('editor',{}).get('base',[])
-                base=[dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),source_entity=state['entity_id'])
+                base=[dict(key=c['key'],label=c['label'],value=c.get('value'),unit=c.get('unit'),source_entity=state['entity_id'])
                       for c in controls if c['key'] in chosen]
-            info['preview']=json.dumps(base+editor.preview(self.hass,extra),ensure_ascii=False)
+            aliases=self._draft.get('labels_'+str(self._selected_slot),{})
+            info['preview']=json.dumps(editor.ordered(base+editor.preview(self.hass,extra),extra,aliases),ensure_ascii=False)
         return self.async_show_menu(step_id='device',menu_options=options,description_placeholders=info)
     async def async_step_add(self,user_input=None):
         self._origin=None

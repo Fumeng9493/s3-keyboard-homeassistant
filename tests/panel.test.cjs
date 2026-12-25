@@ -171,6 +171,29 @@ async function testTags(){
    {id:"home",label:"主页",single:true,features:{},match_up:["主页","首页"],up_label:"主页"},
    {id:"mute",label:"静音",features:{media_player:"mute"}}]};
  const info=(props={})=>({editor:JSON.stringify({...spec,...props}),category:"media_player"});
+ const types=["climate","light","media_player","cover","fan","switch","socket","tv","lock","vacuum","humidity","temperature"];
+ for(const [index,icon] of types.entries()){
+   for(const standard of [true,false]){
+     const mapped=!standard&&["climate","light"].includes(icon);
+     const kind=standard?"standard":mapped?icon:"custom";
+     const contents={icon,kind,titles:{[icon]:icons[index]},data:{items:[]}};
+     if(standard||mapped)contents.data.base=[];
+     if(standard)contents.entity="media_player.tv";
+     if(mapped)contents.cards={power:"开关"};
+     panel.flow={type:"form",step_id:mapped?"mapping":kind,
+       data_schema:mapped?[offer("power_on","button")]:[],
+       description_placeholders:info(contents)};
+     panel.render();await tick();
+     assert.equal(root.querySelectorAll(".tag,.function-picker,.base-list,.function-card,input[type=checkbox]").length,0);
+     assert.equal(root.querySelectorAll(".tag-add").length,1);
+     assert.equal(panel.editor.choose.value,"");assert.equal(panel.editor.used,0);
+     panel.editor.plus.click();
+     assert.equal(root.querySelectorAll(".tag").length,1);
+     assert.equal(root.querySelector("[data-key=label]").value,"");
+     root.querySelector(".tag .danger").click();assert.equal(panel.editor.used,0);
+   }
+ }
+ console.log("PASS all 12 categories x standard/combined: empty tag list, one add action, no fixed function selectors");
  const tag=(name,i=0)=>root.querySelectorAll(".tag")[i].querySelector('[data-key="'+name+'"]');
  const update=(input,value,event="change")=>{input.value=value;input.dispatchEvent(new w.Event(event,{bubbles:true}));};
  panel.flow={type:"form",step_id:"custom",data_schema:[{name:"name",default:"客厅"},make("category",["media_player"]),{name:"count",type:"integer",default:4},{name:"pulse_interval",type:"float",default:.15}],description_placeholders:info()};
@@ -237,54 +260,72 @@ async function testTags(){
    panel.render();
    assert.equal(root.querySelector(".tags").nextElementSibling,field("pulse_interval").parentElement);
    assert.equal(panel.editor.used,0);assert.equal(submit(),null);
-   const checks=root.querySelectorAll(".function-picker .base-list input");
-   assert.equal(checks.length,roles.length);
-   assert.equal(root.querySelectorAll("fieldset:not([hidden])").length,0);
-   for(const check of checks){
-     assert(!check.checked);
-     check.parentElement.click();
-     assert(check.checked);
-     assert(!panel.cardGroups.get(check.value).hidden);
+   assert.equal(root.querySelectorAll(".base-list,.function-picker,.function-card,.tag,input[type=checkbox]").length,0);
+   assert(!root.textContent.includes("选择功能"));
+   assert.equal(root.querySelectorAll(".tag-add").length,1);
+   assert.equal(panel.editor.choose.value,"");
+   for(const role of roles){
+     update(panel.editor.choose,"native:"+role);panel.editor.plus.click();
+     assert(root.querySelector(".tag:last-child").contains(panel.cardGroups.get(role)));
+     assert(![...panel.editor.choose.options].some(o=>o.value==="native:"+role));
    }
-   assert.deepEqual([...submit()._editor.base],roles);
-   checks[0].click();assert(panel.cardGroups.get("power").hidden);
+   update(tag("label"),"总开关","input");
+   const saved=submit()._editor;
+   assert.equal(saved.names.power,"总开关");
+   assert.deepEqual([...saved.base],roles);
+   assert.deepEqual([...saved.order],roles);
+   root.querySelector(".tag .danger").click();
+   assert(!root.contains(panel.cardGroups.get("power")));
    assert(!Object.hasOwn(submit(),"power_on"));
    assert.equal(panel.editor.used,roles.length-1);
-   checks[0].click();assert.equal(submit().power_on,"keep");
+   update(panel.editor.choose,"native:power");panel.editor.plus.click();
+   assert.equal(field("power_on").value,"");
+   field("power_on").value="new";
+   assert.equal(submit().power_on,"new");
    assert.deepEqual([...submit()._editor.base],[...roles.slice(1),"power"]);
  }
  for(let i=0;i<4;i++){
   root.querySelector(".tag-add").click();
-  update(tag("label",i),"按键"+i,"input");
-  tag("up",i).pick("button.next");
+  update(tag("label",i+4),"按键"+i,"input");
+  tag("up",i+4).pick("button.next");
  }
  assert(root.querySelector(".tag-add").disabled);assert.equal(submit()._editor.items.length,4);
- const first=root.querySelector(".function-picker input");
- first.click();assert(!root.querySelector(".tag-add").disabled);
- first.click();assert(root.querySelector(".tag-add").disabled);
+ root.querySelectorAll(".tag")[4].querySelector('button[aria-label^=上移]').click();
+ const interleaved=submit()._editor;
+ assert.deepEqual([...interleaved.order],["mode","fan","temperature","x1","power","x2","x3","x4"]);
+ panel.render();await tick();
+ assert.equal(tag("label",3).value,"按键0");
+ assert.equal(tag("mode",4).value,"native:power");
+ assert(root.querySelector(".tag-add").disabled);
  root.querySelector(".danger").click();assert(!root.querySelector(".tag-add").disabled);
  features.push({key:"track",kind:"relative",label:"选集",supported:true});
  panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv",data:{base:[],items:[]}})};
  panel.render();await tick();
  assert.equal(panel.editor.used,0);assert.equal(submit(),null);
- assert.equal(root.querySelectorAll(".base-list input:checked").length,0);
- assert.equal(root.querySelectorAll(".base-list label").length,2);
- root.querySelector(".base-list label").click();
+ assert.equal(root.querySelectorAll(".tag,.base-list,input[type=checkbox]").length,0);
+ assert(!root.textContent.includes("标准功能"));
+ panel.editor.plus.click();
+ update(tag("label"),"卧室音量","input");
+ update(tag("mode"),"native:volume");
  assert.deepEqual([...submit()._editor.base],["volume"]);
- panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv"})};
+ assert.equal(sent._editor.names.volume,"卧室音量");
+ update(tag("mode"),"single");tag("up").pick("button.next");
+ assert.equal(submit()._editor.items[0].label,"卧室音量");
+ assert.deepEqual([...sent._editor.base],[]);
+ panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv",aliases:{volume:"旧音量"}})};
  panel.render();await tick();
  assert.equal(root.querySelector("button.save").textContent,"保存设置");
  assert.equal(panel.editor.source,"media_player.tv");
  assert.deepEqual([...submit()._editor.items],[]);
  assert.equal(panel.editor.used,2);
+ assert.equal(tag("label").value,"旧音量");
+ assert.equal(root.querySelectorAll(".tag").length,2);
  root.querySelector(".tag-add").click();await tick();
- update(tag("label"),"自定","input");tag("up").pick("button.next");
+ update(tag("label",2),"自定","input");tag("up",2).pick("button.next");
  assert.deepEqual([...submit()._editor.base],["volume","track"]);
  assert.equal(submit()._editor.items[0].up,"button.next");
- root.querySelector(".tag .danger").click();await tick();
- const base=root.querySelectorAll(".base-list input");
- assert.equal(base.length,2);
- base[1].checked=false;base[1].dispatchEvent(new w.Event("change",{bubbles:true}));
+ root.querySelectorAll(".tag .danger")[2].click();await tick();
+ root.querySelectorAll(".tag .danger")[1].click();
  assert.deepEqual([...submit()._editor.base],["volume"]);
  assert.equal(submit()._editor.items.length,0);
  panel.flow={type:"form",step_id:"custom",description_placeholders:info({icon:"temperature",primary_domains:["sensor"],

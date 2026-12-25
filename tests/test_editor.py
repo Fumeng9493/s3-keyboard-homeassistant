@@ -348,6 +348,65 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.slot(2))["configured"])
         self.assertIn("light.lamp", self.states)
 
+    async def test_mixed_tags_keep_names_order_feedback_and_commands(self):
+        manager, page = await self.add_combined("climate")
+        data = dict(base=["temperature", "power"], items=[action("回家")],
+                    order=["temperature", "x1", "power"], names=dict(power="启停", temperature="目标"))
+        args = dict(name="空调", temperature_state="climate.ac", power_on="button.back", _editor=data)
+        page = await manager.async_step_mapping(page["data_schema"](dict(args, _preview=True)))
+        preview = json.loads(page["description_placeholders"]["preview"])
+        self.assertEqual([c["label"] for c in preview], ["目标", "回家", "启停"])
+        self.assertEqual(preview[0]["value"], 24)
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.commit(await manager.async_step_mapping(page["data_schema"](dict(args, _save_stay=True))))
+        controls = (await self.slot(3))["controls"]
+        self.assertEqual([(c["key"], c["label"]) for c in controls],
+                         [("temperature", "目标"), ("x1", "回家"), ("power", "启停")])
+        self.assertTrue(all(c["custom_label"] for c in controls))
+        await self.turn(3, "power")
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]["entity_id"], "button.back")
+        await self.turn(3, "x1")
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]["entity_id"], "button.home")
+        manager = await self.manager()
+        page = await manager.async_step_slot_3()
+        self.assertEqual([c["label"] for c in json.loads(page["description_placeholders"]["preview"])],
+                         ["目标", "回家", "启停"])
+        page = await manager.async_step_configure()
+        spec = json.loads(page["description_placeholders"]["editor"])
+        self.assertEqual(spec["aliases"], data["names"])
+        self.assertEqual(spec["data"]["order"], data["order"])
+        only = dict(base=["temperature"], items=[], order=["temperature"], names={"temperature":"设定"})
+        args["_editor"] = only
+        self.commit(await manager.async_step_mapping(page["data_schema"](dict(args, _save_stay=True))))
+        self.assertEqual(self.entry.options["labels_3"], only["names"])
+        self.assertEqual([c["label"] for c in (await self.slot(3))["controls"]], ["设定"])
+        await self.turn(3, "power", status=400)
+        await self.turn(3, "x1", status=400)
+
+    async def test_standard_tag_layout_validates_and_preserves_the_manual_order(self):
+        data = dict(base=["brightness", "power"], items=[action("场景")],
+                    order=["x1","brightness","power"], names=dict(power="台灯", brightness="调光"))
+        for order in (["x1", "x2", "power"], ["x1", "x1", "power"], ["x1"], ["x1", None, "power"]):
+            page = await self.edit_lamp(dict(data, order=order))
+            self.assertEqual(page["errors"]["base"], "invalid_base")
+        for names in ({"power":"台灯"}, dict(data["names"], x1="覆盖"), dict(data["names"], power="  ")):
+            page = await self.edit_lamp(dict(data, names=names))
+            self.assertIn(page["errors"]["base"], ("invalid_base", "invalid_label"))
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.commit(await self.edit_lamp(data))
+        self.assertEqual([c["label"] for c in (await self.slot(2))["controls"]], ["场景", "调光", "台灯"])
+        manager = await self.manager()
+        page = await manager.async_step_slot_2()
+        self.assertEqual([c["label"] for c in json.loads(page["description_placeholders"]["preview"])],
+                         ["场景", "调光", "台灯"])
+        page = await manager.async_step_configure()
+        self.assertEqual(editor_data(page)["order"], data["order"])
+        await self.turn(2, "brightness")
+        self.assertEqual(self.hass.services.async_call.call_args.args[:2], ("light", "turn_on"))
+        self.commit(await self.edit_lamp(dict(base=[], names={}, order=["x1"], items=[action("仅场景")])))
+        self.assertEqual([c["label"] for c in (await self.slot(2))["controls"]], ["仅场景"])
+        await self.turn(2, "brightness", status=400)
+
     async def test_previous_combined_layout_reopens_with_its_original_roles(self):
         self.entry.options["custom_3"] = dict(name="原来的灯", kind="light", power_on="button.home")
         self.entry.options["icon_3"] = "light"
@@ -371,6 +430,11 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
             page = await manager.async_step_mapping(page["data_schema"](form))
             self.assertEqual(page["errors"]["base"], error)
             self.hass.config_entries.async_update_entry.assert_not_called()
+        empty = dict(base=["power"], names={"power":"开关"}, order=["power"], items=[])
+        form = dict(name="空调", _editor=empty, _save_stay=True)
+        page = await manager.async_step_mapping(page["data_schema"](form))
+        self.assertTrue(page["errors"])
+        self.hass.config_entries.async_update_entry.assert_not_called()
         data = dict(base=["power"], items=[action("场景")])
         form = dict(name="空调", power_on="button.home", mode_up="button.back", _editor=data, _save_stay=True)
         page = await manager.async_step_mapping(page["data_schema"](form))

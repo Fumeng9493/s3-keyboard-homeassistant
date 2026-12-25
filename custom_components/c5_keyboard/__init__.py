@@ -14,7 +14,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from .profiles import layout, merge
 from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
-from . import devices,custom,media_actions
+from . import devices,custom,media_actions,editor
 from .remote_state import RemoteState
 from .labels import decorate as display_labels
 from homeassistant.helpers.storage import Store
@@ -209,7 +209,7 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
                 item['custom_label']=True
                 apply_pending(pending,(serial,'custom_'+str(slot),item['key']),item)
                 if remote:remote.decorate(values,slot,extra,'custom',item)
-            payload['controls'].extend(more)
+            payload['controls']=editor.ordered(payload['controls']+more,extra)
             payload['available']=payload.get('available',False) or any(c.get('supported') or c.get('value') is not None for c in more)
         aliases=values.get('labels_'+str(payload['slot']),{})
         for control in payload.get('controls',[]):
