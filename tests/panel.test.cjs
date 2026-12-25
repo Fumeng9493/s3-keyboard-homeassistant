@@ -223,7 +223,9 @@ async function testTags(){
      panel.flow={type:"form",step_id:mapped?"mapping":kind,
        data_schema:mapped?[offer("power_on","button")]:[],
        description_placeholders:info(contents)};
+     panel.flow.description_placeholders.device_scope="tv";
      panel.render();await tick();
+     assert.equal(root.querySelector(".scope select").value,"tv");
      assert.equal(root.querySelectorAll(".tag,.function-picker,.base-list,.function-card,input[type=checkbox]").length,0);
      assert.equal(root.querySelectorAll(".tag-add").length,1);
      assert.equal(panel.editor.choose.value,"");assert.equal(panel.editor.used,0);
@@ -443,4 +445,62 @@ async function testRemovalAndClose(){
  assert.equal(view.flow.step_id,"remove");assert.equal(view.error,"error");assert(close());
  console.log("PASS deletion gated by checkbox, success returns to selected keyboard, failure stays, close menu and form");
 }
-testTags().then(testRemovalAndClose).catch(err=>{console.error(err);process.exitCode=1;});
+async function testDeviceFilter(){
+ const view=w.document.createElement("dialtarokeyx1-settings-v"+version);
+ w.document.body.append(view);
+ const host=view.shadowRoot,select=()=>host.querySelector(".scope select");
+ const choose=id=>{select().value=id;trigger(select())};
+ const tick=()=>new Promise(done=>setTimeout(done,0));
+ const states={"climate.one":reading("空调","cool"),"climate.two":reading("空调","heat"),"remote.ac":reading("遥控器","on")};
+ const registry={devices:{bed:{name:"空调",area_id:"a"},other:{name:"空调",area_id:"b"},remote:{name:"遥控器"}},
+   areas:{a:{name:"卧室"},b:{name:"客厅"}},entities:{"climate.one":{device_id:"bed"},"climate.two":{device_id:"other"},"remote.ac":{device_id:"remote"}}};
+ const calls=[];
+ let respond;
+ view.words=panel.words;view.started=true;
+ view._hass={user:{is_admin:true},states,callApi:async(method,url,data)=>{
+   calls.push({...data});
+   return new Promise((resolve,reject)=>{respond={resolve,reject}});
+ }};
+ const basic=()=>({type:"form",step_id:"add",flow_id:"a",data_schema:[
+   {name:"name",default:"卧室空调"},make("icon",["climate","light"]),make("kind",["combined","standard"]),offer("entity",["climate","light"])]});
+ view.flow=basic();view.render();
+ const name=view.field("name");name.value="卧室新名称";
+ view.hass={...view._hass,...registry};
+ assert.equal(name,view.field("name"));
+ choose("bed");assert.equal(select().selectedOptions[0].textContent,"卧室 · 空调");
+ const post=()=>host.querySelector("button.save").click();
+ post();assert(view.busy);assert.equal(select().value,"bed");assert.equal(calls[0]._scope,"bed");
+ assert.equal(calls[0].name,"卧室新名称");
+ respond.reject(Error("offline"));await tick();
+ assert.equal(select().value,"bed");assert.equal(view.field("name").value,"卧室新名称");
+ post();
+ const mapping={flow_id:"a",type:"form",step_id:"mapping",description_placeholders:{kind:"climate",device_scope:"bed"},
+   data_schema:[offer("state_entity",["climate"])]};
+ respond.resolve(mapping);await tick();
+ assert.equal(select().value,"bed");
+ const source=view.field("state_entity");
+ for(const all of [false,true])assert.deepEqual(Array.from(view.candidates(source,"",all),x=>x.r.id),["climate.one"]);
+ source.pick("climate.one");choose("other");
+ assert.equal(source.resolve(),"climate.one"); // Changing a filter must not rewrite a binding.
+ host.querySelector(".check").click();assert(calls.at(-1)._preview);assert.equal(calls.at(-1)._scope,"other");
+ respond.resolve({...mapping,description_placeholders:{kind:"climate",device_scope:"other"},errors:{base:"invalid_mapping"}});
+ await tick();assert.equal(select().value,"other");
+ choose("");post();assert.equal(calls.at(-1)._scope,"");
+ respond.resolve(basic());await tick();assert.equal(select().value,"");
+ const change=(k,v)=>{view.field(k).value=v;trigger(view.field(k))};
+ change("kind","standard");choose("bed");view.field("entity").pick("climate.one");
+ choose("other");assert.equal(view.field("entity").value,"");
+ view.field("entity").value="climate.one";post();assert(!view.busy);assert(view.field("entity").validationMessage);
+ view.field("entity").pick("climate.two");change("icon","light");assert.equal(view.field("entity").value,"");
+ for(const [info,expected] of [[{scope_entities:'["climate.one"]'},"bed"],[{scope_entities:'["climate.one","climate.two"]'},""],
+   [{device_scope:"",scope_entities:'["climate.one"]'},""],[{device_scope:"offline"},"offline"],[{device_scope:"remote"},"remote"]]){
+   view.flow={...basic(),step_id:"edit_device",description_placeholders:info};view.render();
+   assert.equal(select().value,expected);
+ }
+ const original=w.confirm;w.confirm=()=>false;
+ view.flow={...basic(),step_id:"edit_device",description_placeholders:{original_entity:"climate.one",original_icon:"climate"}};
+ view.render();post();assert(!view.busy);w.confirm=original;
+ view.remove();
+ console.log("PASS device filter across actual submissions, retry, late registry, scoped results, sources and cancelled switch");
+}
+testTags().then(testDeviceFilter).then(testRemovalAndClose).catch(err=>{console.error(err);process.exitCode=1;});

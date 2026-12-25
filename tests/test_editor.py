@@ -631,6 +631,119 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(back["step_id"], "edit_device")
             self.assertEqual(manager._draft["device_2"], "light.lamp")
 
+    async def test_change_combined_tv_to_fan_requires_new_controls(self):
+        manager, page = await self.add_combined("tv")
+        self.commit(await manager.async_step_custom(page["data_schema"](
+            dict(_editor=dict(items=[action("主页")]), _save_stay=True))))
+        before = copy.deepcopy(self.entry.options)
+        manager = await self.manager()
+        for cancel in (True, False):
+            await manager.async_step_slot_3()
+            page = await manager.async_step_edit_device()
+            form = dict(slot="3", icon="fan", name="风扇", kind="combined", _save_stay=True)
+            page = await manager.async_step_edit_device(page["data_schema"](form))
+            self.assertEqual(page["step_id"], "custom")
+            self.assertEqual(editor_data(page)["items"], [])
+            self.assertEqual(manager._draft, before)
+            self.hass.config_entries.async_update_entry.assert_not_called()
+            if cancel:
+                await manager.async_step_custom(page["data_schema"](dict(_nav="devices")))
+                self.assertEqual(manager._draft, before)
+        self.commit(await manager.async_step_custom(page["data_schema"](
+            dict(_editor=dict(items=[action("风速", "button.back")]), _save_stay=True))))
+        slot = await self.slot(3)
+        self.assertEqual((slot["icon"], slot["kind"]), ("fan", "fan"))
+        self.assertEqual([c["label"] for c in slot["controls"]], ["风速"])
+        await self.turn(3, "c1")
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]["entity_id"], "button.back")
+
+    async def test_move_standard_to_combined_and_back_clears_stale_source(self):
+        manager = await self.manager()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_edit_device()
+        form = dict(slot="3", icon="tv", name="电视", kind="combined", _scope="tv-id", _save_stay=True)
+        page = await manager.async_step_edit_device(page["data_schema"](form))
+        self.assertEqual(page["description_placeholders"]["device_scope"], "tv-id")
+        self.assertEqual(manager._draft["device_2"], "light.lamp")
+        page = await manager.async_step_custom(page["data_schema"](
+            dict(_editor=dict(items=[action("主页")]), _save_stay=True)))
+        self.commit(page)
+        self.assertNotIn("device_2", self.entry.options)
+        page = await manager.async_step_custom(page["data_schema"](dict(_nav="back")))
+        self.assertEqual(page["step_id"], "edit_device")
+        self.assertEqual(page["description_placeholders"]["original_entity"], "")
+        fields = {m.schema: m.description or {} for m in page["data_schema"].schema}
+        self.assertFalse(fields["entity"].get("suggested_value"))
+        self.assertEqual(fields["slot"]["suggested_value"], "3")
+        form = dict(slot="3", icon="switch", name="电源", kind="standard",
+                    entity="switch.power", _scope="switch-id", _save_stay=True)
+        self.commit(await manager.async_step_edit_device(page["data_schema"](form)))
+        self.assertNotIn("custom_3", self.entry.options)
+        self.assertEqual(self.entry.options["scope_3"], "switch-id")
+        self.assertEqual((await self.slot(3))["controls"], [])
+
+    async def test_scope_follows_climate_preview_save_back_reopen_and_explicit_all(self):
+        manager = await self.manager()
+        page = await manager.async_step_add()
+        form = dict(slot="3", icon="climate", name="卧室空调", kind="combined", _scope="bedroom")
+        page = await manager.async_step_add(page["data_schema"](form))
+        self.assertEqual(page["description_placeholders"]["device_scope"], "bedroom")
+        page = await manager.async_step_mapping(page["data_schema"](dict(_nav="back")))
+        self.assertEqual(page["description_placeholders"]["device_scope"], "bedroom")
+        page = await manager.async_step_add(page["data_schema"](form))
+        controls = dict(power_on="button.home", _editor=dict(base=["power"], items=[]))
+        page = await manager.async_step_mapping(page["data_schema"](
+            dict(controls, _scope="ir-remote", _preview=True)))
+        self.assertIn("preview", page["description_placeholders"])
+        self.assertEqual(page["description_placeholders"]["device_scope"], "ir-remote")
+        self.assertNotIn("scope_3", manager._draft)
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        page = await manager.async_step_mapping(page["data_schema"](dict(controls, _save_stay=True)))
+        self.commit(page)
+        self.assertEqual(self.entry.options["scope_3"], "ir-remote")
+        self.assertNotIn("_scope", self.entry.options["custom_3"])
+        page = await manager.async_step_mapping(page["data_schema"](dict(_nav="back")))
+        self.assertEqual(page["description_placeholders"]["device_scope"], "ir-remote")
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        self.assertEqual(page["description_placeholders"]["device_scope"], "ir-remote")
+        self.commit(await manager.async_step_mapping(page["data_schema"](
+            dict(controls, _scope="", _save_stay=True))))
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_edit_device()
+        self.assertEqual(page["description_placeholders"]["device_scope"], "")
+        self.assertNotIn("scope_entities", page["description_placeholders"])
+
+    async def test_standard_scope_moves_with_slot_and_is_deleted_in_selected_profile(self):
+        serial = "keyboard-a"
+        panel = self.hass.data["c5_keyboard"]["entries"]["panel1"]
+        panel["secure_links"] = SimpleNamespace(links={serial: {}})
+        manager = await self.manager()
+        await manager.async_step_keyboard_1()
+        page = await manager.async_step_add()
+        form = dict(slot="3", name="电源", icon="switch", kind="standard",
+                    entity="switch.power", _next=True, _scope="power-id")
+        page = await manager.async_step_add(page["data_schema"](form))
+        self.assertEqual(page["description_placeholders"]["device_scope"], "power-id")
+        self.commit(await manager.async_step_standard(page["data_schema"](
+            dict(_editor=dict(base=[], items=[]), _save_stay=True))))
+        await manager.async_step_slot_3()
+        page = await manager.async_step_edit_device()
+        self.assertEqual(page["description_placeholders"]["device_scope"], "power-id")
+        form = dict(slot="4", name="电源", icon="switch", kind="standard",
+                    entity="switch.power", _save_stay=True)
+        self.commit(await manager.async_step_edit_device(page["data_schema"](form)))
+        profile = self.entry.options["keyboard_profiles"][serial]
+        self.assertNotIn("scope_3", profile)
+        self.assertEqual(profile["scope_4"], "power-id")
+        self.assertNotIn("scope_4", self.entry.options)
+        await manager.async_step_slot_4()
+        page = await manager.async_step_remove()
+        self.commit(await manager.async_step_remove(page["data_schema"](dict(confirm=True, _save_stay=True))))
+        self.assertNotIn("scope_4", self.entry.options["keyboard_profiles"][serial])
+
     async def test_keyboard_profile_move_extra_compact_response_and_delete(self):
         serial = "demo-keyboard"
         panel = self.hass.data["c5_keyboard"]["entries"]["panel1"]

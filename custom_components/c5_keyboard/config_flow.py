@@ -215,7 +215,24 @@ class DeviceManager(NavigationMixin):
     def _slots(self):return [i for i in range(1,7) if self._draft.get('device_'+str(i)) or self._draft.get('custom_'+str(i))]
     @staticmethod
     def _clear_slot(values,slot):
-        for prefix in ('device_','custom_','alias_','remote_','media_','icon_','labels_','extra_'):values.pop(prefix+str(slot),None)
+        for prefix in ('device_','custom_','alias_','remote_','media_','icon_','labels_','extra_','scope_'):values.pop(prefix+str(slot),None)
+    @staticmethod
+    def _scope_info(values,slot):
+        if not slot:return {}
+        suffix=str(slot)
+        if 'scope_'+suffix in values:
+            # An explicit empty string means the user selected all devices.
+            return {'device_scope':values['scope_'+suffix]}
+        # Older configurations only have entity IDs. The frontend can resolve
+        # them against the current HA registry if they identify a single device.
+        entity=values.get('device_'+suffix)
+        if entity:ids={entity}
+        else:
+            mapping=values.get('custom_'+suffix,{})
+            ids=custom.entities(mapping) if mapping.get('kind')=='custom' else composite.entities(mapping)
+            ids.update(custom.entities(values.get('extra_'+suffix,{})))
+        return {'scope_entities':json.dumps(sorted(ids))} if ids else {}
+
     def _slot_name(self,slot):
         values=self._draft;entity=values.get('device_'+str(slot));mapping=values.get('custom_'+str(slot),{})
         name=values.get('alias_'+str(slot)) or mapping.get('name')
@@ -292,14 +309,18 @@ class DeviceManager(NavigationMixin):
     async def _source_form(self,step,user_input):
         errors={};origin=self._origin;existing=self._draft.get('custom_'+str(origin),{}) if origin else {}
         kind=existing.get('kind','standard');current_entity=self._draft.get('device_'+str(origin),'') if origin else ''
+        old_icon=normalized(self._draft.get('icon_'+str(origin)))
+        if origin and old_icon=='default':old_icon=inferred_icon(current_entity,existing)
+        scope_info=self._scope_info(self._draft,origin)
+        if user_input is not None and '_scope' in user_input:scope_info={'device_scope':user_input['_scope']}
         if user_input is not None:
             try:
                 slot,name=self._validate_identity(user_input,origin);kind=user_input.get('kind','standard');entity=user_input.get('entity','')
+                icon=normalized(user_input.get('icon',old_icon))
                 if kind=='combined':
-                    icon=user_input.get('icon')
                     if icon not in ICONS or icon=='default':raise ValueError('icon')
                     kind=icon if icon in ('climate','light') else 'custom'
-                    if existing.get('kind')=='custom' and icon==self._draft.get('icon_'+str(origin)):
+                    if existing.get('kind')=='custom' and icon==old_icon:
                         kind='custom'
                 if kind not in ('standard','climate','light','custom'):raise ValueError('kind')
                 if kind=='standard':
@@ -307,11 +328,17 @@ class DeviceManager(NavigationMixin):
                     if any(self._draft.get('device_'+str(i))==entity for i in self._slots() if i!=origin):raise ValueError('duplicate entity')
                 self._values=deepcopy(self._draft);self._pending_slot=slot
                 self._clear_slot(self._values,slot)
-                if origin and kind==existing.get('kind','standard') and (kind!='standard' or entity==current_entity):
+                # Different device types share the 'custom' storage kind. Reuse
+                # actions only for the same composite type or the same standard source.
+                compatible=bool(origin and kind==existing.get('kind','standard') and
+                                (entity==current_entity if kind=='standard' else icon==old_icon))
+                if 'device_scope' in scope_info and ('_scope' in user_input or compatible):
+                    self._values['scope_'+str(slot)]=scope_info['device_scope']
+                if compatible:
                     if self._draft.get('extra_'+str(origin)):
                         self._values['extra_'+str(slot)]=deepcopy(self._draft['extra_'+str(origin)])
                     self._values['labels_'+str(slot)]=deepcopy(self._draft.get('labels_'+str(origin),{}))
-                self._values['icon_'+str(slot)]=normalized(user_input.get('icon',self._draft.get('icon_'+str(origin),'default')))
+                self._values['icon_'+str(slot)]=icon
                 if name:self._values['alias_'+str(slot)]=name
                 if kind=='standard':
                     self._values['device_'+str(slot)]=entity
@@ -327,12 +354,12 @@ class DeviceManager(NavigationMixin):
                         # Replacing a source directly must not re-enable all default controls.
                         self._apply_standard(dict(base=[],items=[],names={},order=[]))
                     return await self._mapping_done()
-                if existing.get('kind')==kind and self._draft.get('remote_'+str(origin)):
+                if compatible and self._draft.get('remote_'+str(origin)):
                     self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
-                if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
+                if getattr(self,'_save_stay_requested',False) and compatible:
                     self._values['custom_'+str(slot)]=dict(deepcopy(existing),name=name)
                     return await self._mapping_done()
-                self._current={'custom_'+str(slot):deepcopy(existing) if existing.get('kind')==kind else {}}
+                self._current={'custom_'+str(slot):deepcopy(existing) if compatible else {}}
                 self._todo=[(slot,kind)]
                 return await self.async_step_mapping()
             except (ValueError,TypeError,KeyError) as exc:errors['base']=editor_error(exc,'invalid_device')
@@ -343,16 +370,16 @@ class DeviceManager(NavigationMixin):
             {'value':'standard','label':'标准设备'},{'value':'combined','label':'组合设备'}])
         optional_entity(fields,'entity',devices.DOMAINS,{'entity':current_entity})
         return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors,
-            description_placeholders={'attributes':attribute_keys(),'original_entity':current_entity})
+            description_placeholders={'attributes':attribute_keys(),'original_entity':current_entity,'original_icon':old_icon,**scope_info})
     async def async_step_identity(self,user_input=None):
         origin=self._selected_slot;errors={}
         if user_input is not None:
             try:
                 slot,name=self._validate_identity(user_input,origin);values=deepcopy(self._draft)
-                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_','icon_','labels_','extra_')}
+                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_','icon_','labels_','extra_','scope_')}
                 self._clear_slot(values,origin)
                 for prefix,value in old.items():
-                    if value:values[prefix+str(slot)]=value
+                    if value is not None:values[prefix+str(slot)]=value
                 values['alias_'+str(slot)]=name
                 if old['custom_']:values['custom_'+str(slot)]['name']=name
                 values['icon_'+str(slot)]=normalized(user_input.get('icon',old.get('icon_','default')))
