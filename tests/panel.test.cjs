@@ -175,7 +175,15 @@ async function testTags(){
  panel.render();
  assert.equal(root.querySelector("button.save").textContent,"保存设置");
  assert.equal(submit(),null);
- root.querySelector('[data-key=primary]').pick("media_player.tv");await tick();
+ assert(!root.querySelector('[data-key=primary],[data-key=remote],[data-key=remote_device]'));
+ assert.equal(root.querySelectorAll(".tag-add").length,1);
+ assert(!root.querySelector(".tags").textContent.includes("添加功能"));
+ assert(!root.querySelector(".tags").textContent.includes("匹配常用功能"));
+ assert.equal(panel.editor.choose.value,"");
+ update(panel.editor.choose,"volume");panel.editor.plus.click();
+ assert.equal(tag("mode").value,"entity");
+ tag("entity").pick("media_player.tv");await tick();
+ assert.equal(tag("feature").value,"volume");
  panel.editor.matchButton.click();await tick();
  assert.equal(panel.editor.used,2);
  assert.equal(tag("feature").value,"volume");
@@ -194,13 +202,26 @@ async function testTags(){
  data=submit();
  assert.equal(data.count,2);assert.equal(data._editor.items[0].label,"频道");
  assert.equal(tag("feedback",1).resolve(),"sensor.power");
- root.querySelector('[data-key=remote]').pick("remote.tv");await tick();
- update(panel.editor.choose,"home");panel.editor.addTemplate.click();
+ assert(!root.querySelector('[data-key=remote]'));
+ update(panel.editor.choose,"home");panel.editor.plus.click();
+ assert.equal(tag("mode",2).value,"single");
+ update(tag("mode",2),"command");
+ tag("remote",2).pick("remote.tv");await tick();
  assert.equal(tag("mode",2).value,"command");
  update(tag("up_command",2),"HOME","input");
  root.querySelector(".check").click();
  assert(sent._preview&&!sent._save_stay);
  assert(sent._editor.items[2].single&&sent._editor.items[2].up_command==="HOME");
+ assert.equal(sent._editor.items[2].remote,"remote.tv");
+ assert(!sent._editor.primary&&!sent._editor.remote);
+ const current=sent._editor;
+ panel.flow.description_placeholders=info({data:{...current,primary:"media_player.tv",remote:"remote.old"}});
+ panel.render();await tick();
+ assert.equal(tag("remote",2).resolve(),"remote.tv");
+ assert(!root.querySelector('[data-key=primary]'));
+ assert.equal(root.querySelectorAll('[data-key=remote]').length,1);
+ assert.equal(panel.editor.source,"");
+ assert.equal(panel.editor.choose.value,"");
  update(tag("mode",2),"buttons");tag("up",2).pick("button.next");tag("down",2).pick("button.previous");
  update(tag("mode",2),"single");
  const x=submit()._editor.items[2];assert(x.single&&x.up==="button.next"&&!x.down&&!x.up_command);
@@ -230,6 +251,17 @@ async function testTags(){
  base[1].checked=false;base[1].dispatchEvent(new w.Event("change",{bubbles:true}));
  assert.deepEqual([...submit()._editor.base],["volume"]);
  assert.equal(submit()._editor.items.length,0);
+ panel.flow={type:"form",step_id:"custom",description_placeholders:info({icon:"temperature",primary_domains:["sensor"],
+  titles:{temperature:"温度计"},catalog:[{id:"temperature",features:{},label:"温度",readonly:true}]}),data_schema:[make("category",["custom"])]};
+ panel.render();
+ assert(!root.querySelector(".tags .entity-row"));
+ update(panel.editor.choose,"temperature");panel.editor.plus.click();
+ assert.equal(tag("mode").value,"readonly");assert(tag("feedback"));assert(!tag("remote"));
+ for(const path of ["strings.json","frontend/strings.json","translations/zh-Hans.json"]){
+  const bundle=JSON.parse(fs.readFileSync(dir+"/"+path,"utf8"));
+  for(const type of ["config","options"])for(const step of ["add","edit_device"])
+    assert.equal(bundle[type].step[step].data.icon,"键盘功能");
+ }
  console.log("PASS TV capabilities, same-device matching, preview, label edits, removal, order, single commands, AC capacity, standard controls");
 }
 testTags().catch(err=>{console.error(err);process.exitCode=1;});

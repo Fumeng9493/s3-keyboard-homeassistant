@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增 12 类设备模板，电视有 21 项可选，支持独立配置频道、选集、导航和单键电源切换。标准和组合设备均可增删、排序自定义标签，单独选择动作和反馈来源。按钮按 HA 设备注册表在同一设备内唯一匹配。每个按键最多 8 项，组合空调预留 4 项，组合灯光预留 3 项。更新后重启 Home Assistant 并刷新侧栏，无需迁移旧配置或重刷固件。本版使用模拟实体测试，尚未实机联调。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'「键盘显示图标」更名为「键盘功能」，原配置保留。自定义和常用功能共用「＋ 添加标签」。组合设备取消顶部的主设备和遥控器选择框，直接在各标签里选择实体、动作或遥控指令。更新后重启 Home Assistant 并刷新侧栏，无需更新固件。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

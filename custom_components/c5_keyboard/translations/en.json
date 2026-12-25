@@ -115,7 +115,7 @@
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
-          "icon": "Keyboard display icon"
+          "icon": "Keyboard function"
         }
       },
       "edit_device": {
@@ -126,7 +126,7 @@
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
-          "icon": "Keyboard display icon"
+          "icon": "Keyboard function"
         }
       },
       "identity": {
@@ -329,7 +329,7 @@
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
-          "icon": "Keyboard display icon"
+          "icon": "Keyboard function"
         }
       },
       "edit_device": {
@@ -340,7 +340,7 @@
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
-          "icon": "Keyboard display icon"
+          "icon": "Keyboard function"
         }
       },
       "identity": {
