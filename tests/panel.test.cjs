@@ -144,3 +144,92 @@ change("mode","readonly");assert(!('entity' in submit()));assert.equal(sent.feed
 panel.flow={type:"form",step_id:"remote",data_schema:[{name:"mode_choices",default:"cool,heat"},{name:"initial_mode",default:"cool"}]};
 panel.render();[...root.querySelectorAll('.choice-row button')].find(x=>x.textContent==='移除').click();assert.equal(field('initial_mode').value,"heat");
 console.log('PASS room filtering, unique matching, positive/negative direction, properties, named commands, preview, mode changes, editable calibration');
+
+async function testTags(){
+ const tick=()=>new Promise(done=>setTimeout(done,0));
+ const features=[{key:"volume",kind:"number",label:"音量",supported:true},{key:"mute",kind:"toggle",label:"静音",supported:false}];
+ const mock={
+  "media_player.tv":reading("电视","playing",{volume_level:.3}),
+  "button.next":reading("电视 频道+","unknown"),
+  "button.previous":reading("电视 频道-","unknown"),
+  "button.foreign":reading("电视 频道+","unknown"),
+  "button.home":reading("电视 主页","unknown"),
+  "button.home_duplicate":reading("电视 首页","unknown"),
+  "sensor.power":reading("今日用电","35",{unit_of_measurement:"kWh"}),
+  "remote.tv":reading("遥控器","on")
+ };
+ panel.entryId="test";
+ panel.hass={user:{is_admin:true},states:mock,
+  entities:Object.fromEntries(Object.keys(mock).map(id=>[id,{device_id:id==="button.foreign"?"other":"tv"}])),
+  callApi:async(method,url)=>{assert.equal(method,"GET");assert(url.includes("test/features?entity_id="));return {features}}};
+ const spec={icon:"tv",kind:"custom",titles:{tv:"电视"},data:{items:[]},reserved:0,primary_domains:["media_player"],
+  domains:["media_player","sensor"],steps:{media_player:["volume"]},actions:["button","script"],
+  catalog:[{id:"volume",label:"音量",features:{media_player:"volume"}},
+   {id:"channel",label:"频道",features:{},match_up:["频道+"],match_down:["频道-"],up_label:"频道+",down_label:"频道-"},
+   {id:"home",label:"主页",single:true,features:{},match_up:["主页","首页"],up_label:"主页"},
+   {id:"mute",label:"静音",features:{media_player:"mute"}}]};
+ const info=(props={})=>({editor:JSON.stringify({...spec,...props}),category:"media_player"});
+ const tag=(name,i=0)=>root.querySelectorAll(".tag")[i].querySelector('[data-key="'+name+'"]');
+ const update=(input,value,event="change")=>{input.value=value;input.dispatchEvent(new w.Event(event,{bubbles:true}));};
+ panel.flow={type:"form",step_id:"custom",data_schema:[{name:"name",default:"客厅"},make("category",["media_player"]),{name:"count",type:"integer",default:4},{name:"pulse_interval",type:"float",default:.15}],description_placeholders:info()};
+ panel.render();
+ assert.equal(root.querySelector("button.save").textContent,"保存设置");
+ assert.equal(submit(),null);
+ root.querySelector('[data-key=primary]').pick("media_player.tv");await tick();
+ panel.editor.matchButton.click();await tick();
+ assert.equal(panel.editor.used,2);
+ assert.equal(tag("feature").value,"volume");
+ assert.equal(tag("up",1).resolve(),"button.next");
+ assert.equal(tag("down",1).resolve(),"button.previous");
+ update(tag("step"),"3","input");
+ root.querySelector(".tag-add").click();await tick();
+ update(tag("label",2),"自定显示","input");
+ update(tag("mode",2),"readonly");tag("feedback",2).pick("sensor.power");
+ let data=submit();
+ assert.equal(data._save_stay,true);assert.equal(data.count,3);
+ assert.equal(data._editor.items[0].step,3);
+ assert.equal(data._editor.items[2].feedback,"sensor.power");
+ root.querySelectorAll(".tag")[1].querySelector('button[aria-label^=上移]').click();
+ root.querySelectorAll(".tag")[1].querySelector(".danger").click();await tick();
+ data=submit();
+ assert.equal(data.count,2);assert.equal(data._editor.items[0].label,"频道");
+ assert.equal(tag("feedback",1).resolve(),"sensor.power");
+ root.querySelector('[data-key=remote]').pick("remote.tv");await tick();
+ update(panel.editor.choose,"home");panel.editor.addTemplate.click();
+ assert.equal(tag("mode",2).value,"command");
+ update(tag("up_command",2),"HOME","input");
+ root.querySelector(".check").click();
+ assert(sent._preview&&!sent._save_stay);
+ assert(sent._editor.items[2].single&&sent._editor.items[2].up_command==="HOME");
+ update(tag("mode",2),"buttons");tag("up",2).pick("button.next");tag("down",2).pick("button.previous");
+ update(tag("mode",2),"single");
+ const x=submit()._editor.items[2];assert(x.single&&x.up==="button.next"&&!x.down&&!x.up_command);
+ panel.render();assert.equal(tag("mode",2).value,"single");
+ panel.flow={type:"form",step_id:"mapping",data_schema:[{name:"pulse_interval",type:"float",default:.15}],description_placeholders:info({kind:"climate",reserved:4})};
+ panel.render();
+ assert.equal(root.querySelector(".tags").nextElementSibling,field("pulse_interval").parentElement);
+ for(let i=0;i<4;i++){
+  root.querySelector(".tag-add").click();
+  update(tag("label",i),"按键"+i,"input");
+  tag("up",i).pick("button.next");
+ }
+ assert(root.querySelector(".tag-add").disabled);assert.equal(submit()._editor.items.length,4);
+ root.querySelector(".danger").click();assert(!root.querySelector(".tag-add").disabled);
+ features.push({key:"track",kind:"relative",label:"选集",supported:true});
+ panel.flow={type:"form",step_id:"edit_device",data_schema:[make("icon",["tv"]),make("kind",["standard","combined"]),pick("entity","media_player","media_player.tv")],description_placeholders:info({kind:"standard"})};
+ panel.render();await tick();
+ assert.equal(panel.editor.used,2);
+ root.querySelector(".tag-add").click();await tick();
+ update(tag("label"),"自定","input");tag("up").pick("button.next");
+ assert.deepEqual([...submit()._editor.base],["volume","track"]);
+ change("kind","combined");assert(!submit()._editor);
+ change("kind","standard");await tick();assert.equal(submit()._editor.items[0].up,"button.next");
+ root.querySelector(".tag .danger").click();await tick();
+ const base=root.querySelectorAll(".base-list input");
+ assert.equal(base.length,2);
+ base[1].checked=false;base[1].dispatchEvent(new w.Event("change",{bubbles:true}));
+ assert.deepEqual([...submit()._editor.base],["volume"]);
+ assert.equal(submit()._editor.items.length,0);
+ console.log("PASS TV capabilities, same-device matching, preview, label edits, removal, order, single commands, AC capacity, standard controls");
+}
+testTags().catch(err=>{console.error(err);process.exitCode=1;});

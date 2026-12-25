@@ -274,7 +274,7 @@ class SecureView(HomeAssistantView):
         # One outstanding long poll per session. Controls have their own connection.
         from homeassistant.helpers.event import async_track_state_change_event
         from homeassistant.core import callback
-        from . import KeyboardPanelView, layout, mapped_entities, media_actions, POLICY_READ
+        from . import KeyboardPanelView, layout, slot_entities, POLICY_READ
         user = await self.hass.auth.async_get_user(session['link']['user_id'])
         panel = self.hass.data[DOMAIN]['entries'].get(panel_id)
         if not panel or not user or not user.is_active or session.get('refresh'):
@@ -289,16 +289,11 @@ class SecureView(HomeAssistantView):
         for i in range(1,7):
             if decoded.query and decoded.query['slot'] != str(i):
                 continue
-            name = str(i)
-            if values.get('custom_'+name):
-                targets = mapped_entities(values['custom_'+name])
-                if all(user.permissions.check_entity(e, POLICY_READ) for e in targets):
-                    mapped.add((serial, 'custom_'+name))
-                    entities.update(targets)
-            elif values.get('device_'+name):
-                targets = {values['device_'+name], *media_actions.entities(values.get('media_'+name, {}))}
-                if all(user.permissions.check_entity(e, POLICY_READ) for e in targets):
-                    entities.update(targets)
+            targets = slot_entities(values,i)
+            if all(user.permissions.check_entity(e, POLICY_READ) for e in targets):
+                if values.get('custom_'+str(i)) or values.get('extra_'+str(i)):
+                    mapped.add((serial, 'custom_'+str(i)))
+                entities.update(targets)
         changed = asyncio.Event()
         @callback
         def notify(event):

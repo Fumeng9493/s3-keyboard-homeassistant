@@ -34,6 +34,20 @@ def slot_payload(*args):return (custom.slot_payload if args[1].get("kind")=="cus
 def plan(*args):return (custom.plan if args[1].get("kind")=="custom" else legacy_plan)(*args)
 def validate_mapping(c):return custom.validate(c) if c.get("kind")=="custom" else legacy_validate(c)
 
+def extra_entities(values, slot):
+    return custom.entities(values.get('extra_'+str(slot), {}))
+
+
+def slot_entities(values, slot):
+    suffix = str(slot)
+    entities = extra_entities(values,slot) | media_actions.entities(values.get('media_'+suffix, {}))
+    if values.get('custom_'+suffix):
+        entities.update(mapped_entities(values['custom_'+suffix]))
+    if values.get('device_'+suffix):
+        entities.add(values['device_'+suffix])
+    return entities
+
+
 def apply_pending(pending, key, control):
     """Retire only this target, so a later external change cannot revive it."""
     record = pending.get(key)
@@ -114,6 +128,7 @@ async def async_setup_entry(hass,entry):
         hass.http.register_view(SecureView(hass))
         hass.http.register_view(KeyboardPanelView(hass))
         hass.http.register_view(KeyboardNamesView(hass))
+        hass.http.register_view(KeyboardFeaturesView(hass))
         hass.http.register_view(KeyboardPanelsView(hass));data['registered']=True
     entry.async_on_unload(entry.add_update_listener(_updated))
     return True
@@ -135,10 +150,14 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
     for number in range(1,MAX_DEVICES+1):
         if only_slot is not None and only_slot != number:
             continue
+        if not all(user.permissions.check_entity(e,POLICY_READ) for e in extra_entities(values,number)):
+            slots.append(dict(slot=number,configured=True,available=False,reason='not_authorized'))
+            continue
         mapping=values.get('custom_'+str(number))
         if mapping:
             payload=slot_payload(hass,mapping,number,user,POLICY_READ)
             for c in payload.get('controls',[]):
+                if mapping.get('kind')=='custom':c['custom_label']=True
                 apply_pending(pending, (serial,'custom_'+str(number),c['key']), c)
                 if mapping.get('kind')=='climate' and c['key']=='temperature' and mapping.get('temperature_value') and absolute_number(mapping['temperature_value'].split('.')[0],c):
                     c['absolute']=True
@@ -178,12 +197,54 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
             'available':snapshot['state']!='unavailable' and (snapshot['state']!='unknown' or any(c.get('value') is not None for c in controls) or entity.split('.')[0] in ('button','input_button','scene','script')),
             'controls':controls})
     for payload in slots:
+        slot=payload['slot']
+        extra=values.get('extra_'+str(slot))
+        if extra and 'controls' in payload:
+            base_keys=extra.get('editor',{}).get('base')
+            if base_keys is not None:
+                by_key={c['key']:c for c in payload['controls']}
+                payload['controls']=[by_key[k] for k in base_keys if k in by_key]
+            more=custom.controls(hass,extra)
+            for item in more:
+                item['custom_label']=True
+                apply_pending(pending,(serial,'custom_'+str(slot),item['key']),item)
+                if remote:remote.decorate(values,slot,extra,'custom',item)
+            payload['controls'].extend(more)
+            payload['available']=payload.get('available',False) or any(c.get('supported') or c.get('value') is not None for c in more)
         aliases=values.get('labels_'+str(payload['slot']),{})
         for control in payload.get('controls',[]):
+            if values.get('icon_'+str(payload['slot']))=='tv':
+                if control['key']=='track':
+                    control.update(label='选集',up_label='下一集',down_label='上一集',custom_label=True)
+                if control['key']=='source':control.update(label='信号源',custom_label=True)
             if aliases.get(control['key']):
                 control.update(label=aliases[control['key']],custom_label=True)
         payload['icon']=normalized(values.get('icon_'+str(payload['slot']),'default'))
     return {'schema':SCHEMA_VERSION,'panel_id':entry.entry_id,'name':values.get('name',entry.title),'slots':slots}
+
+class KeyboardFeaturesView(HomeAssistantView):
+    """Read-only picker metadata for the current HA administrator."""
+    url='/api/c5_keyboard/{panel_id}/features'
+    name='api:c5_keyboard:features'
+    requires_auth=True
+
+    def __init__(self,hass):
+        self.hass=hass
+
+    async def get(self,request,panel_id):
+        from .editor import feature_list
+        user=request['hass_user']
+        if not getattr(user,'is_admin',False):
+            return self.json_message('Administrator required',status_code=403)
+        if panel_id not in self.hass.data.get(DOMAIN,{}).get('entries',{}):
+            return self.json_message('Panel not loaded',status_code=404)
+        entity=request.query.get('entity_id','')
+        if not custom.entity_id(entity,devices.DOMAINS):
+            return self.json_message('Invalid entity',status_code=400)
+        if not user.permissions.check_entity(entity,POLICY_READ):
+            return self.json_message('Entity access denied',status_code=403)
+        return self.json({'features':feature_list(self.hass,entity)})
+
 
 class KeyboardPanelsView(HomeAssistantView):
     url='/api/c5_keyboard'
@@ -194,10 +255,7 @@ class KeyboardPanelsView(HomeAssistantView):
         user=request['hass_user'];result=[]
         for panel in self.hass.data.get(DOMAIN,{}).get('entries',{}).values():
             entry=panel['entry'];values=entry.options or entry.data
-            entities=[values.get('device_'+str(i)) for i in range(1,7) if not values.get('custom_'+str(i))]
-            for i in range(1,7):
-                if values.get('custom_'+str(i)):entities.extend(mapped_entities(values['custom_'+str(i)]))
-                entities.extend(media_actions.entities(values.get('media_'+str(i),{})))
+            entities=set().union(*(slot_entities(values,i) for i in range(1,7)))
             if any(e and not user.permissions.check_entity(e,POLICY_READ) for e in entities):continue
             result.append({'panel_id':entry.entry_id,'name':values.get('name',entry.title)})
         return self.json(result)
@@ -233,11 +291,19 @@ class KeyboardPanelView(HomeAssistantView):
             if not isinstance(option,str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,22}',option):raise ValueError('不支持的控制项')
             serial=getattr(request,'keyboard_serial',None)
             values=layout(panel['entry'],serial)
+            user=request['hass_user']
+            if not all(user.permissions.check_entity(e,POLICY_READ) for e in slot_entities(values,slot)):
+                return self.json_message('Entity access denied',status_code=403)
             mapping=values.get('custom_'+str(slot))
+            extra=values.get('extra_'+str(slot))
+            is_extra=bool(extra and re.fullmatch(r'x[1-8]',option))
+            if is_extra:
+                mapping=custom.validate(extra,key_prefix='x')
+            elif extra and 'base' in extra.get('editor',{}) and option not in extra['editor']['base']:
+                raise ValueError('disabled control')
+            elif mapping:
+                mapping=validate_mapping(mapping)
             if mapping:
-                mapping=validate_mapping(mapping);user=request['hass_user']
-                if not all(user.permissions.check_entity(e,POLICY_READ) for e in mapped_entities(mapping)):
-                    return self.json_message('Entity access denied',status_code=403)
                 async with control_locks(panel, mapped_entities(mapping)):
                     record=panel['pending'].get((serial,'custom_'+str(slot),option))
                     prior=record['value'] if record and record['expires']>time.monotonic() else None

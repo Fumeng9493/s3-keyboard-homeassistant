@@ -180,7 +180,14 @@
       "configuration_incomplete": "请继续配置剩余控制项。",
       "invalid_feedback": "Select a matching feedback source and attribute.",
       "invalid_command": "Enter a valid remote command name.",
-      "missing_action": "Configure at least one action."
+      "missing_action": "Configure at least one action.",
+      "control_limit": "Use up to 8 controls per device.",
+      "invalid_base": "Select the standard controls again.",
+      "invalid_feature": "The device does not support this feature.",
+      "invalid_label": "Use 1–10 characters for the label and up to 8 for the unit.",
+      "missing_tag": "Add a feature or label.",
+      "invalid_step": "Check the step size. Use positive integers for percentages and color temperature.",
+      "missing_feedback": "Select a source for the read-only label."
     },
     "abort": {
       "single_instance_allowed": "DialtaroKeyX1 is already configured."
@@ -387,7 +394,14 @@
       "configuration_incomplete": "请继续配置剩余控制项。",
       "invalid_feedback": "Select a matching feedback source and attribute.",
       "invalid_command": "Enter a valid remote command name.",
-      "missing_action": "Configure at least one action."
+      "missing_action": "Configure at least one action.",
+      "control_limit": "Use up to 8 controls per device.",
+      "invalid_base": "Select the standard controls again.",
+      "invalid_feature": "The device does not support this feature.",
+      "invalid_label": "Use 1–10 characters for the label and up to 8 for the unit.",
+      "missing_tag": "Add a feature or label.",
+      "invalid_step": "Check the step size. Use positive integers for percentages and color temperature.",
+      "missing_feedback": "Select a source for the read-only label."
     },
     "abort": {
       "inactive_entry": "Open the first enabled DialtaroKeyX1 entry."

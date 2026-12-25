@@ -9,7 +9,7 @@ from homeassistant.helpers import selector
 from .profiles import layout, merge
 from .const import DOMAIN, MAX_DEVICES
 from .composite import FIELDS, PROPERTIES, OTHER_PROPERTIES, validate_mapping
-from . import composite,devices,custom
+from . import composite,devices,custom,editor
 from . import remote_state,media_actions
 from .navigation import NavigationMixin,navigable
 
@@ -71,6 +71,16 @@ def feedback_preview(hass, mapping):
                        for c in controls],ensure_ascii=False)
 
 
+def editor_error(exc, fallback='invalid_mapping'):
+    message=str(exc)
+    if message in ('control_limit','invalid_base','invalid_feature','invalid_label','missing_tag'):
+        return message
+    return {'attribute':'invalid_feedback','remote command':'invalid_command','empty':'missing_action',
+            'label/unit':'invalid_label','step':'invalid_step','integer step':'invalid_step',
+            'empty feedback':'missing_feedback','empty actions':'missing_action',
+            'remote commands':'invalid_command'}.get(message, fallback)
+
+
 class MappingFlow:
     async def begin(self,user_input,current):
         self._values=validate(user_input);self._current=current
@@ -78,43 +88,70 @@ class MappingFlow:
         return await self.async_step_mapping()
     async def async_step_mapping(self,user_input=None):
         errors={}
-        if user_input is not None:
-            i,kind=self._todo[0]
-            try:
-                preview=user_input.pop('_preview',False)
-                mapping=validate_mapping(dict(user_input,kind=kind),preview=preview)
-                if preview:
-                    return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,user_input),
-                        errors={},description_placeholders={'slot':str(i),'kind':kind,'attributes':attribute_keys(),
-                        'preview':feedback_preview(self.hass,mapping)})
-                self._values['custom_'+str(i)]=mapping
-                self._values.pop('device_'+str(i),None);self._todo.pop(0)
-            except (ValueError,TypeError) as exc:
-                errors['base']={'attribute':'invalid_feedback','remote command':'invalid_command','empty':'missing_action'}.get(str(exc),'invalid_mapping')
         if not self._todo:return await self._mapping_done()
         i,kind=self._todo[0]
-        if kind=='custom':return await self.async_step_custom()
+        if kind=='custom':return await self.async_step_custom(user_input)
+        info={'slot':str(i),'kind':kind,'attributes':attribute_keys()}
+        raw=None
+        if user_input is not None:
+            user_input=dict(user_input)
+            raw=user_input.pop('_editor',None)
+            try:
+                preview=user_input.pop('_preview',False)
+                extra=self._values.get('extra_'+str(i))
+                if raw is not None:
+                    extra=editor.build(self.hass,raw,'附加项','custom',user_input.get('pulse_interval',.15),
+                                       kind=kind,previous=extra)
+                mapping=validate_mapping(dict(user_input,kind=kind),preview=preview,allow_empty=bool(extra))
+                if preview:
+                    items=json.loads(feedback_preview(self.hass,mapping))+editor.preview(self.hass,extra)
+                    info['preview']=json.dumps(items,ensure_ascii=False)
+                else:
+                    if raw is not None:editor.assign(self._values,i,extra)
+                    self._values['custom_'+str(i)]=mapping
+                    self._values.pop('device_'+str(i),None)
+                    self._todo.pop(0)
+                    return await self.async_step_mapping()
+            except (ValueError,TypeError) as exc:errors['base']=editor_error(exc)
         current=user_input if user_input is not None else self._current.get('custom_'+str(i),{})
         if not current.get('name') and self._values.get('alias_'+str(i)):current=dict(current,name=self._values['alias_'+str(i)])
-        return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,current),errors=errors,description_placeholders={'slot':str(i),'kind':kind,'attributes':attribute_keys()})
+        info['editor']=editor.describe(self._values,i,kind,raw)
+        return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,current),errors=errors,description_placeholders=info)
 
     async def async_step_custom(self,user_input=None):
         i,_=self._todo[0];current=self._current.get('custom_'+str(i),{});errors={}
-        if user_input is not None:
-            try:
-                count=user_input['count']
-                if type(count) is not int or not 1<=count<=8 or not user_input['name'].strip():raise ValueError('count')
-                self._custom=dict(kind='custom',name=user_input['name'],category=user_input['category'],pulse_interval=user_input['pulse_interval'],controls=[])
-                self._count=count;return await self.async_step_control()
-            except (KeyError,ValueError,TypeError):errors['base']='invalid_mapping'
         icon=self._values.get('icon_'+str(i))
         category=CATEGORIES.get(icon,icon)
         if category not in custom.CATEGORIES:category=current.get('category','climate')
-        fields={vol.Required('name',default=current.get('name',self._values.get('alias_'+str(i),ICONS.get(icon,'我的设备')))):vol.All(str,vol.Length(min=1,max=48)),
+        info={'slot':str(i),'category':category,'attributes':attribute_keys()}
+        raw=(user_input or {}).get('_editor')
+        if user_input is not None:
+            try:
+                if raw is not None:
+                    config=editor.build(self.hass,raw,user_input['name'],category,user_input['pulse_interval'],previous=current)
+                    if user_input.get('_preview'):
+                        info['preview']=json.dumps(editor.preview(self.hass,config),ensure_ascii=False)
+                    else:
+                        config['editor']['icon']=icon
+                        editor.assign(self._values,i,config,extra=False)
+                        self._values.pop('extra_'+str(i),None)
+                        self._values.pop('device_'+str(i),None)
+                        self._todo.pop(0)
+                        return await self.async_step_mapping()
+                else:
+                    count=user_input['count']
+                    if type(count) is not int or not 1<=count<=8 or not user_input['name'].strip():raise ValueError('count')
+                    self._custom=dict(kind='custom',name=user_input['name'],category=user_input['category'],pulse_interval=user_input['pulse_interval'],controls=[])
+                    self._count=count;return await self.async_step_control()
+            except (KeyError,ValueError,TypeError) as exc:errors['base']=editor_error(exc)
+        values=dict(self._values);values['custom_'+str(i)]=current
+        info['editor']=editor.describe(values,i,'custom',raw)
+        data=user_input or current
+        fields={vol.Required('name',default=data.get('name',self._values.get('alias_'+str(i),ICONS.get(icon,'我的设备')))):vol.All(str,vol.Length(min=1,max=48)),
                 vol.Required('category',default=category):select([{'value':d,'label':devices.LABELS.get(d,'自定义设备')} for d in custom.CATEGORIES]),
                 vol.Required('count',default=len(current.get('controls',[])) or len(PRESETS.get(icon,PRESETS['climate']))):vol.All(int,vol.Range(min=1,max=8)),
-                vol.Required('pulse_interval',default=current.get('pulse_interval',.15)):vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))}
-        return self.async_show_form(step_id='custom',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i),'category':category} )
+                vol.Required('pulse_interval',default=data.get('pulse_interval',.15)):vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))}
+        return self.async_show_form(step_id='custom',data_schema=vol.Schema(fields),errors=errors,description_placeholders=info)
 
     async def async_step_control(self,user_input=None):
         i,_=self._todo[0];index=len(self._custom['controls']);errors={}
@@ -176,7 +213,7 @@ class DeviceManager(NavigationMixin):
     def _slots(self):return [i for i in range(1,7) if self._draft.get('device_'+str(i)) or self._draft.get('custom_'+str(i))]
     @staticmethod
     def _clear_slot(values,slot):
-        for prefix in ('device_','custom_','alias_','remote_','media_','icon_','labels_'):values.pop(prefix+str(slot),None)
+        for prefix in ('device_','custom_','alias_','remote_','media_','icon_','labels_','extra_'):values.pop(prefix+str(slot),None)
     def _slot_name(self,slot):
         values=self._draft;entity=values.get('device_'+str(slot));mapping=values.get('custom_'+str(slot),{})
         name=values.get('alias_'+str(slot)) or mapping.get('name')
@@ -214,6 +251,14 @@ class DeviceManager(NavigationMixin):
             controls=devices.public(state) if state else []
             info['preview']=json.dumps([dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),
                 source_entity=state['entity_id']) for c in controls if c.get('supported') or c.get('value') is not None],ensure_ascii=False)
+        extra=self._draft.get('extra_'+str(self._selected_slot))
+        if extra:
+            base=json.loads(info.get('preview','[]'))
+            if not mapping:
+                chosen=extra.get('editor',{}).get('base',[])
+                base=[dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),source_entity=state['entity_id'])
+                      for c in controls if c['key'] in chosen]
+            info['preview']=json.dumps(base+editor.preview(self.hass,extra),ensure_ascii=False)
         return self.async_show_menu(step_id='device',menu_options=options,description_placeholders=info)
     async def async_step_add(self,user_input=None):
         self._origin=None
@@ -258,11 +303,18 @@ class DeviceManager(NavigationMixin):
                 self._values=deepcopy(self._draft);self._pending_slot=slot
                 self._clear_slot(self._values,slot)
                 if origin and kind==existing.get('kind','standard') and (kind!='standard' or entity==current_entity):
+                    if self._draft.get('extra_'+str(origin)):
+                        self._values['extra_'+str(slot)]=deepcopy(self._draft['extra_'+str(origin)])
                     self._values['labels_'+str(slot)]=deepcopy(self._draft.get('labels_'+str(origin),{}))
                 self._values['icon_'+str(slot)]=normalized(user_input.get('icon',self._draft.get('icon_'+str(origin),'default')))
                 if name:self._values['alias_'+str(slot)]=name
                 if kind=='standard':
                     self._values['device_'+str(slot)]=entity
+                    if '_editor' in user_input:
+                        extra=editor.build(self.hass,user_input['_editor'],'附加项','custom',.15,kind='standard',
+                                           entity=entity,previous=self._values.get('extra_'+str(slot)))
+                        if extra:extra['editor']['icon']=self._values['icon_'+str(slot)]
+                        editor.assign(self._values,slot,extra)
                     if entity==current_entity and self._draft.get('remote_'+str(origin)):
                         self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                     if entity==current_entity and self._draft.get('media_'+str(origin)):
@@ -277,20 +329,22 @@ class DeviceManager(NavigationMixin):
                 self._current={'custom_'+str(slot):deepcopy(existing) if existing.get('kind')==kind else {}}
                 self._todo=[(slot,kind)]
                 return await self.async_step_mapping()
-            except (ValueError,TypeError,KeyError):errors['base']='invalid_device'
+            except (ValueError,TypeError,KeyError) as exc:errors['base']=editor_error(exc,'invalid_device')
         free=[i for i in range(1,7) if i not in self._slots() or i==origin]
         if not free:return await self.async_step_devices()
         fields=self._identity_fields(origin,self._draft.get('alias_'+str(origin),'') if origin else '')
         fields[vol.Required('kind',default='standard' if kind=='standard' else 'combined')]=select([
             {'value':'standard','label':'标准设备'},{'value':'combined','label':'组合设备'}])
         optional_entity(fields,'entity',devices.DOMAINS,{'entity':current_entity})
-        return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors)
+        return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors,
+            description_placeholders={'attributes':attribute_keys(),
+                'editor':editor.describe(self._draft,origin,'standard',(user_input or {}).get('_editor'))})
     async def async_step_identity(self,user_input=None):
         origin=self._selected_slot;errors={}
         if user_input is not None:
             try:
                 slot,name=self._validate_identity(user_input,origin);values=deepcopy(self._draft)
-                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_','icon_','labels_')}
+                old={p:values.get(p+str(origin)) for p in ('device_','custom_','remote_','media_','icon_','labels_','extra_')}
                 self._clear_slot(values,origin)
                 for prefix,value in old.items():
                     if value:values[prefix+str(slot)]=value

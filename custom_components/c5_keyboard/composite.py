@@ -39,6 +39,7 @@ PROPERTIES = {
     'color_temperature': ('color_temp_kelvin', 'color_temperature_kelvin', 'color_temperature', 'color_temp', '色温'),
 }
 OTHER_PROPERTIES = {
+    'media_channel', 'media_position', 'media_duration', 'media_title', 'channel', 'channel_number',
     'current_temperature', 'current_temp', 'room_temperature', 'indoor_temperature', 'humidity',
     'current_humidity', 'target_humidity', 'position', 'current_position', 'current_tilt_position',
     'volume_level', 'is_volume_muted', 'oscillating', 'preset_mode', 'source', 'hvac_action',
@@ -74,7 +75,7 @@ def safe_value(value):
             and not re.search(r'://|[\\/@]|[a-zA-Z0-9_-]{32,}', value))
 
 
-def validate_mapping(config, *, preview=False):
+def validate_mapping(config, *, preview=False, allow_empty=False):
     if not isinstance(config, dict) or config.get('kind') not in ('climate', 'light'):
         raise ValueError('kind')
     if not isinstance(config.get('name'), str) or not 1 <= len(config['name'].strip()) <= 48:
@@ -90,7 +91,7 @@ def validate_mapping(config, *, preview=False):
         attr = config.get(role + '_attribute')
         if attr and not (safe_attribute(attr, role) and (config.get(role + '_state') or config.get('state_entity'))):
             raise ValueError('attribute')
-    if not preview and not any(config.get(k) for k in FIELDS if k != 'state_entity' and not k.endswith('_state')):
+    if not preview and not allow_empty and not any(config.get(k) for k in FIELDS if k != 'state_entity' and not k.endswith('_state')):
         raise ValueError('empty')
     result = {k: v for k, v in config.items() if k in ('name', 'kind', 'pulse_interval')
               or ((k in FIELDS or k in ATTRIBUTE_FIELDS) and v)}

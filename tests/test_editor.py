@@ -1,0 +1,339 @@
+"""Exercise the sidebar's tag editor through real flow schemas and panel requests."""
+import copy
+import json
+import unittest
+from types import SimpleNamespace
+
+import voluptuous as vol
+
+import test_plugin
+import test_settings
+from test_plugin import Request, State
+
+
+def editor_data(page):
+    return json.loads(page["description_placeholders"]["editor"])["data"]
+
+
+def action(label, entity="button.home"):
+    return dict(label=label, mode="buttons", up=entity, single=True)
+
+
+class EditorTests(unittest.IsolatedAsyncioTestCase):
+    manager = test_settings.SettingsTests.manager
+
+    async def asyncSetUp(self):
+        await test_plugin.HandlerTests.asyncSetUp(self)
+        for entity in ("button.home", "button.back", "remote.tv", "switch.power"):
+            self.states[entity] = State(entity)
+
+    def commit(self, page):
+        self.assertTrue(page.get("saved"), page.get("errors"))
+        update = self.hass.config_entries.async_update_entry
+        update.assert_called_once()
+        self.entry.options = copy.deepcopy(update.call_args.kwargs["options"])
+        self.assertNotIn("_editor", json.dumps(self.entry.options))
+        update.reset_mock()
+
+    async def slot(self, number):
+        response = await self.view.get(Request(self.user), "panel1")
+        self.assertEqual(response.status, 200)
+        return json.loads(response.body)["slots"][number-1]
+
+    async def turn(self, slot, option, delta=1, status=200):
+        request = Request(self.user, dict(slot=slot, option=option, delta=delta))
+        result = await self.view.post(request, "panel1")
+        self.assertEqual(result.status, status, result.text)
+        return result
+
+    async def add_combined(self, icon="tv"):
+        manager = await self.manager()
+        page = await manager.async_step_add()
+        form = page["data_schema"](dict(slot="3", icon=icon, kind="combined", name="客厅"))
+        return manager, await manager.async_step_add(form)
+
+    async def test_tv_preview_save_reopen_and_actual_commands(self):
+        manager, page = await self.add_combined()
+        self.assertEqual(page["step_id"], "custom")
+        data = dict(primary="light.lamp", remote="remote.tv", remote_device="tv", items=[
+            dict(label="频道", mode="remote", template="channel", remote="remote.tv",
+                 up_command="next_ch", down_command="prev_ch", remote_device="tv"),
+            dict(label="氛围灯", mode="entity", entity="light.lamp", feature="brightness"),
+            action("电源", "switch.power")])
+        form = dict(name="客厅", _editor=data)
+        draft = copy.deepcopy(manager._draft)
+        page = await manager.async_step_custom(page["data_schema"](dict(form, _preview=True)))
+        preview = json.loads(page["description_placeholders"]["preview"])
+        self.assertEqual([(c["key"], c["value"]) for c in preview],
+                         [("c1", None), ("c2", 50), ("c3", None)])
+        self.assertEqual(editor_data(page), data)
+        self.assertEqual(manager._draft, draft)
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.hass.services.async_call.assert_not_called()
+        page = await manager.async_step_custom(page["data_schema"](dict(form, _save_stay=True)))
+        self.commit(page)
+        self.assertNotIn("preview", page["description_placeholders"])
+        reopened = await self.manager()
+        await reopened.async_step_slot_3()
+        saved = editor_data(await reopened.async_step_configure())
+        self.assertEqual(saved, editor_data(page))
+        self.assertEqual(saved["remote_device"], "tv")
+        self.assertEqual(saved["items"][0]["template"], "channel")
+        slot = await self.slot(3)
+        self.assertEqual(slot["kind"], "media_player")
+        self.assertTrue(all(c["custom_label"] for c in slot["controls"]))
+        self.assertEqual(slot["controls"][2]["kind"], "action")
+        self.assertFalse(slot["controls"][2]["can_down"])
+        response = await self.turn(3, "c1", -1)
+        self.assertEqual(self.hass.services.async_call.call_args.args,
+                         ("remote", "send_command", dict(entity_id="remote.tv", command="prev_ch", device="tv")))
+        self.assertNotIn("prev_ch", response.text)
+        await self.turn(3, "c2")
+        self.assertEqual(self.hass.services.async_call.call_args.args,
+                         ("light", "turn_on", dict(entity_id="light.lamp", brightness_pct=55)))
+        await self.turn(3, "c3", -1, 400)
+        await self.turn(3, "c3", 4)
+        self.assertEqual(self.hass.services.async_call.call_args.args,
+                         ("switch", "toggle", dict(entity_id="switch.power")))
+        self.assertEqual(self.hass.services.async_call.await_count, 3)
+
+    async def test_reorder_delete_and_move_imported_aliases(self):
+        manager, page = await self.add_combined()
+        items = [action("主页"), action("返回", "button.back"), action("电源", "switch.power")]
+        self.commit(await manager.async_step_custom(page["data_schema"](
+            dict(name="电视", _editor=dict(items=items), _save_stay=True))))
+        self.entry.options["labels_3"] = {"c1": "主菜单", "c2": "后退"}
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        items = editor_data(page)["items"]
+        self.assertEqual([c["label"] for c in items], ["主菜单", "后退", "电源"])
+        data = dict(items=[items[2], items[1]])
+        self.commit(await manager.async_step_custom(page["data_schema"](
+            dict(name="电视", _editor=data, _save_stay=True))))
+        controls = (await self.slot(3))["controls"]
+        self.assertEqual([(c["key"], c["label"]) for c in controls], [("c1", "电源"), ("c2", "后退")])
+        await self.turn(3, "c3", status=400)
+        await self.turn(3, "c2")
+        self.assertEqual(self.hass.services.async_call.call_args.args, ("button", "press", {"entity_id":"button.back"}))
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_identity()
+        self.commit(await manager.async_step_identity(page["data_schema"](
+            dict(slot="5", icon="tv", name="移位", _save_stay=True))))
+        self.assertFalse((await self.slot(3))["configured"])
+        self.assertEqual((await self.slot(5))["controls"], controls)
+        manager = await self.manager()
+        await manager.async_step_slot_5()
+        page = await manager.async_step_remove()
+        self.commit(await manager.async_step_remove(page["data_schema"](dict(confirm=True, _save_stay=True))))
+        self.assertFalse((await self.slot(5))["configured"])
+        await self.turn(5, "c1", status=400)
+        self.hass.services.async_call.assert_awaited_once()
+
+    async def test_combined_climate_reserves_four_and_previews_extra_feedback(self):
+        manager, page = await self.add_combined("climate")
+        self.assertEqual(page["step_id"], "mapping")
+        items = [dict(mode="readonly", label="设定值", feedback="climate.ac", feedback_attribute="temperature"),
+                 action("主页"), action("返回", "button.back"), action("电源", "switch.power")]
+        form = dict(name="空调", state_entity="climate.ac", _editor=dict(items=items))
+        invalid = dict(form, _editor=dict(items=items+[action("超限")]), _save_stay=True)
+        page = await manager.async_step_mapping(page["data_schema"](invalid))
+        self.assertEqual(page["errors"]["base"], "control_limit")
+        self.assertEqual(editor_data(page), invalid["_editor"])
+        page = await manager.async_step_mapping(page["data_schema"](dict(form, _preview=True)))
+        preview = json.loads(page["description_placeholders"]["preview"])
+        self.assertEqual([c["key"] for c in preview][-4:], ["x1", "x2", "x3", "x4"])
+        self.assertEqual(preview[-4]["value"], 24)
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.hass.services.async_call.assert_not_called()
+        self.commit(await manager.async_step_mapping(page["data_schema"](dict(form, _save_stay=True))))
+        self.assertEqual(len((await self.slot(3))["controls"]), 8)
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        self.assertEqual(editor_data(page)["items"][0]["feedback"], "climate.ac")
+        await self.turn(3, "x1", status=400)
+        await self.turn(3, "x2")
+        self.hass.services.async_call.assert_awaited_once()
+        self.assertEqual(self.hass.services.async_call.call_args.args, ("button", "press", {"entity_id":"button.home"}))
+
+    async def edit_lamp(self, data):
+        manager = await self.manager()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_edit_device()
+        values = page["data_schema"](dict(slot="2", kind="standard", icon="light", entity="light.lamp",
+                                          _editor=data, _save_stay=True))
+        return await manager.async_step_edit_device(values)
+
+    async def test_standard_select_reorder_disable_and_remove_extra(self):
+        data = dict(base=["brightness", "power"], items=[action("场景")])
+        for base in (["brightness", "brightness"], ["missing"]):
+            page = await self.edit_lamp(dict(data, base=base))
+            self.assertEqual(page["errors"]["base"], "invalid_base")
+            self.hass.config_entries.async_update_entry.assert_not_called()
+        page = await self.edit_lamp(dict(data, items=[action("场景")]*7))
+        self.assertEqual(page["errors"]["base"], "control_limit")
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.commit(await self.edit_lamp(data))
+        manager = await self.manager()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_edit_device()
+        self.assertEqual(editor_data(page)["base"], data["base"])
+        controls = (await self.slot(2))["controls"]
+        self.assertEqual([c["key"] for c in controls], ["brightness", "power", "x1"])
+        self.assertTrue(controls[-1]["custom_label"])
+        await self.turn(2, "color_temperature", status=400)
+        self.hass.services.async_call.assert_not_called()
+        await self.turn(2, "brightness")
+        self.assertEqual(self.hass.services.async_call.call_args.args[0:2], ("light", "turn_on"))
+        await self.turn(2, "x1")
+        self.assertEqual(self.hass.services.async_call.call_args.args[0:2], ("button", "press"))
+        self.commit(await self.edit_lamp(dict(items=[])))
+        self.assertNotIn("extra_2", self.entry.options)
+        self.assertEqual([c["key"] for c in (await self.slot(2))["controls"]],
+                         ["power", "brightness", "color_temperature"])
+        await self.turn(2, "x1", status=400)
+        self.assertEqual(self.hass.services.async_call.await_count, 2)
+
+    async def test_standard_checks_persist_without_any_added_tags(self):
+        self.commit(await self.edit_lamp(dict(base=["brightness"], items=[])))
+        self.assertEqual([c["key"] for c in (await self.slot(2))["controls"]], ["brightness"])
+        await self.turn(2, "power", status=400)
+        await self.turn(2, "brightness")
+        self.hass.services.async_call.assert_awaited_once()
+
+    async def test_extra_permissions_include_feedback_and_action(self):
+        item = dict(action("场景"), feedback="switch.power")
+        self.commit(await self.edit_lamp(dict(base=["brightness"], items=[item])))
+        for blocked in ("switch.power", "button.home", "light.lamp"):
+            with self.subTest(blocked=blocked):
+                self.permissions.check_entity = lambda e, p: (e, p) != (blocked, "read")
+                slot = await self.slot(2)
+                self.assertEqual(slot["reason"], "not_authorized")
+                self.assertNotIn("controls", slot)
+                await self.turn(2, "x1", status=403)
+        self.permissions.check_entity = lambda e, p: (e, p) != ("button.home", "control")
+        self.assertEqual((await self.slot(2))["controls"][-1]["label"], "场景")
+        await self.turn(2, "x1", status=403)
+        self.hass.services.async_call.assert_not_called()
+
+    async def test_metadata_admin_only_readable_and_minimal(self):
+        view = test_plugin.integration.KeyboardFeaturesView(self.hass)
+        request = Request(self.user)
+        request.query = dict(entity_id="climate.ac")
+        self.assertEqual((await view.get(request, "panel1")).status, 403)
+        self.user.is_admin = True
+        self.assertEqual((await view.get(request, "missing")).status, 404)
+        self.permissions.check_entity = lambda e, p: False
+        self.assertEqual((await view.get(request, "panel1")).status, 403)
+        self.permissions.check_entity = lambda e, p: p == "read"
+        response = await view.get(request, "panel1")
+        self.assertEqual(response.status, 200)
+        controls = json.loads(response.body)["features"]
+        self.assertIn("temperature", {c["key"] for c in controls if c["supported"]})
+        allowed = {"key", "label", "kind", "supported", "can_up", "can_down", "step", "unit"}
+        self.assertTrue(all(set(c) <= allowed for c in controls))
+        request.query = dict(entity_id="not_an_entity")
+        self.assertEqual((await view.get(request, "panel1")).status, 400)
+        self.hass.services.async_call.assert_not_called()
+
+    async def test_payload_limits_validation_and_back_without_save(self):
+        manager, page = await self.add_combined()
+        original = copy.deepcopy(manager._draft)
+        for data in ([], {}, dict(items=[None]), dict(items=[action("首页")]*9),
+                     dict(items=[action("首页")], extra="中"*11000)):
+            with self.assertRaises(vol.Invalid):
+                page["data_schema"](dict(name="电视", _editor=data))
+        for items, error in [
+            ([], "missing_tag"),
+            ([action("😀"*8)], "invalid_label"),
+            ([dict(label="音量", mode="entity", entity="light.lamp", feature="volume")], "invalid_feature"),
+            ([dict(label="读数", mode="readonly")], "missing_feedback"),
+            ([dict(label="播放", mode="remote", remote="remote.tv")], "invalid_command"),
+        ]:
+            with self.subTest(error=error):
+                data = dict(items=items)
+                form = page["data_schema"](dict(name="电视", _editor=data, _save_stay=True))
+                page = await manager.async_step_custom(form)
+                self.assertEqual(page["errors"]["base"], error)
+                self.assertEqual(editor_data(page), data)
+        back = page["data_schema"](dict(_nav="back", _editor=dict(items=[None])))
+        self.assertEqual(back, {"_nav":"back"})
+        page = await manager.async_step_custom(back)
+        self.assertEqual(page["step_id"], "add")
+        self.assertEqual(manager._draft, original)
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        self.hass.services.async_call.assert_not_called()
+
+    async def test_each_combined_device_accepts_tags_without_a_primary_entity(self):
+        categories = {
+            "climate": "climate", "light": "light", "media_player": "media_player",
+            "cover": "cover", "fan": "fan", "switch": "switch", "socket": "switch",
+            "tv": "media_player", "lock": "lock", "vacuum": "vacuum",
+            "humidity": "humidifier", "temperature": "custom",
+        }
+        for icon, category in categories.items():
+            with self.subTest(icon=icon):
+                self.entry.options = {}
+                manager, page = await self.add_combined(icon)
+                info = json.loads(page["description_placeholders"]["editor"])
+                self.assertEqual(info["icon"], icon)
+                self.assertTrue(info["catalog"])
+                self.assertTrue(info["primary_domains"])
+                items = [action("自定义") for _ in range(8 - info["reserved"])]
+                data = page["data_schema"](dict(name="设备", _editor=dict(items=items), _save_stay=True))
+                handler = manager.async_step_mapping if icon in ("climate", "light") else manager.async_step_custom
+                self.commit(await handler(data))
+                slot = await self.slot(3)
+                self.assertEqual(slot["kind"], category)
+                self.assertTrue(slot["available"])
+                self.assertEqual(len(slot["controls"]), 8)
+                last = slot["controls"][-1]
+                self.assertTrue(last["custom_label"])
+                await self.turn(3, last["key"])
+                self.assertEqual(self.hass.services.async_call.call_args.args[0:2], ("button", "press"))
+
+    async def test_keyboard_profile_move_extra_compact_response_and_delete(self):
+        serial = "demo-keyboard"
+        panel = self.hass.data["c5_keyboard"]["entries"]["panel1"]
+        panel["secure_links"] = SimpleNamespace(links={serial: {}})
+        manager = await self.manager()
+        await manager.async_step_keyboard_1()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_edit_device()
+        data = dict(base=["brightness"], items=[action("返回", "button.back")])
+        self.commit(await manager.async_step_edit_device(page["data_schema"](
+            dict(slot="2", kind="standard", icon="light", entity="light.lamp", _editor=data, _save_stay=True))))
+        await manager.async_step_slot_2()
+        page = await manager.async_step_identity()
+        self.commit(await manager.async_step_identity(page["data_schema"](
+            dict(slot="4", icon="light", name="书房", _save_stay=True))))
+        self.assertNotIn("extra_2", self.entry.options["keyboard_profiles"][serial])
+        self.assertFalse((await self.slot(4))["configured"])
+        await self.turn(4, "x1", status=400)
+        request = Request(self.user)
+        request.query = {"slot": "4", "compact": "1"}
+        request.keyboard_serial = serial
+        slots = json.loads((await self.view.get(request, "panel1")).body)["slots"]
+        self.assertEqual(len(slots), 1)
+        self.assertEqual([c["key"] for c in slots[0]["controls"]], ["brightness", "x1"])
+        single = slots[0]["controls"][1]
+        self.assertTrue(single["custom_label"])
+        self.assertTrue(single["can_up"])
+        self.assertFalse(single["can_down"])
+        self.assertEqual(single["label"], "返回")
+        self.assertNotIn("button.back", json.dumps(slots))
+        post = Request(self.user, dict(slot=4, option="x1", delta=1))
+        post.keyboard_serial = serial
+        self.assertEqual((await self.view.post(post, "panel1")).status, 200)
+        self.hass.services.async_call.assert_awaited_once()
+        await manager.async_step_slot_4()
+        page = await manager.async_step_remove()
+        self.commit(await manager.async_step_remove(page["data_schema"](dict(confirm=True, _save_stay=True))))
+        self.assertNotIn("extra_4", self.entry.options["keyboard_profiles"][serial])
+        self.assertEqual((await self.slot(2))["entity_id"], "light.lamp")
+
+
+if __name__ == "__main__":
+    unittest.main()

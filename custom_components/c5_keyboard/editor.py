@@ -1,0 +1,129 @@
+"""Data shared by the sidebar editor and the native HA options flow."""
+from __future__ import annotations
+
+import json
+import re
+from copy import deepcopy
+from . import custom, devices, templates
+from .icons import ICONS, inferred_icon
+from .remote_commands import command_name
+
+
+def feature_list(hass, entity):
+    """Only expose control metadata. Don't pass all attributes to the client."""
+    state = custom.snapshot(hass, entity)
+    if not state:
+        return []
+    keep = ('key', 'label', 'kind', 'supported', 'can_up', 'can_down', 'step', 'unit')
+    return [{k: item[k] for k in keep if k in item} for item in devices.public(state)]
+
+
+def editor_state(config, aliases):
+    result = deepcopy(config.get('editor', {}))
+    result.pop('icon',None)
+    items = result['items'] = deepcopy(config.get('controls', []))
+    for item in items:
+        if aliases.get(item.get('key')):
+            item['label'] = aliases[item['key']]
+    return result
+
+
+def describe(values, slot, kind, raw=None):
+    suffix = str(slot)
+    icon = values.get('icon_' + suffix, 'default')
+    config = values.get(('custom_' if kind=='custom' else 'extra_') + suffix, {})
+    if icon not in ICONS or icon == 'default':
+        icon = inferred_icon(values.get('device_'+suffix, ''), values.get('custom_'+suffix, {}))
+    info = dict(kind=kind, icon=icon, domains=devices.DOMAINS, actions=custom.TRIGGERS,
+                titles=ICONS, primary_domains=templates.domains(icon), catalog=templates.catalog(icon),
+                reserved={'climate':4,'light':3}.get(kind,0),
+                data=editor_state(config, values.get('labels_'+suffix, {})))
+    info['steps']={domain:sorted(keys) for domain,keys in custom.STEP_FEATURES.items()}
+    if kind=='standard':
+        info['catalogs']={key:templates.catalog(key) for key in ICONS if key!='default'}
+    if kind in ('climate','light'):
+        info['exclude']=['power']+(['temperature','mode','fan'] if kind=='climate' else ['brightness','color_temperature'])
+    if raw is not None:
+        info['data'] = raw
+    return json.dumps(info, ensure_ascii=False, separators=(',',':'))
+
+
+def check_format(data):
+    if not isinstance(data, dict) or not isinstance(data.get('items'), list):
+        raise ValueError('invalid_editor')
+    if len(data['items'])>8 or not all(isinstance(item,dict) for item in data['items']):
+        raise ValueError('control_limit')
+    if len(json.dumps(data, ensure_ascii=False).encode()) > 32768:
+        raise ValueError('invalid_editor')
+
+
+def build(hass, data, name, category, interval, *, kind='custom', entity='', previous=None):
+    check_format(data)
+    items = data['items']
+    extra = kind!='custom'
+    if not items:
+        if not extra:raise ValueError('missing_tag')
+        if kind!='standard' or not data.get('base'):return None
+    settings = {}
+    if kind=='standard':
+        available = {f['key'] for f in feature_list(hass,entity)}
+        known = available | set((previous or {}).get('editor',{}).get('base',[]))
+        base = data.get('base')
+        if not isinstance(base,list) or not all(isinstance(k,str) and k in known for k in base) or len(set(base))!=len(base):
+            raise ValueError('invalid_base')
+        settings['base'] = base
+        reserved = len(base)
+    else:
+        reserved = {'climate':4, 'light':3}.get(kind,0)
+    if len(items)+reserved>8:
+        raise ValueError('control_limit')
+    for key, domains in (('primary',devices.DOMAINS), ('remote',['remote'])):
+        if data.get(key):
+            if not custom.entity_id(data[key],domains):
+                raise ValueError('invalid_device')
+            settings[key] = data[key]
+    if data.get('remote_device'):
+        settings['remote_device'] = command_name(data['remote_device'])
+    for item in items:
+        label=item.get('label')
+        if not isinstance(label,str) or not label.strip() or len(label.strip())>10 or not label.isprintable() or len(label.strip().encode())>30:
+            raise ValueError('invalid_label')
+        if item.get('mode')=='entity':
+            source=item.get('entity')
+            if not custom.entity_id(source,devices.DOMAINS):
+                raise ValueError('invalid_mapping')
+            features=feature_list(hass,source)
+            old=any((c.get('entity'),c.get('feature'))==(source,item.get('feature'))
+                    for c in (previous or {}).get('controls',[]))
+            if not old and not any(c['key']==item.get('feature') and c['supported'] for c in features):
+                raise ValueError('invalid_feature')
+    if not items:
+        return dict(kind='custom',name=name,category=category,controls=[],editor=settings)
+    result=custom.validate(dict(kind='custom', name=name, category=category, pulse_interval=interval,
+                                controls=items), key_prefix='x' if extra else 'c')
+    result['editor']=settings
+    return result
+
+
+def assign(values, slot, config, *, extra=True):
+    suffix=str(slot)
+    key=('extra_' if extra else 'custom_')+suffix
+    if config is not None:
+        values[key]=config
+    else:
+        values.pop(key,None)
+    # The editor imports Studio aliases before editing. Keeping old index-based
+    # aliases after deletion/reorder would put a previous label on another action.
+    aliases=values.get('labels_'+suffix,{})
+    prefix='x' if extra else 'c'
+    for identifier in list(aliases):
+        if re.fullmatch(prefix+'[1-8]',identifier):
+            del aliases[identifier]
+
+
+def preview(hass, config):
+    if not config:
+        return []
+    return [dict(key=c['key'],label=c['label'],value=c.get('value'),unit=c.get('unit'),
+                 source_entity=item.get('feedback') or item.get('entity') or '')
+            for c,item in zip(custom.controls(hass,config),config['controls'])]

@@ -180,7 +180,14 @@
       "configuration_incomplete": "请继续配置剩余控制项。",
       "invalid_feedback": "请选择反馈来源和对应的状态属性。",
       "invalid_command": "请为遥控器填写有效的指令名称。",
-      "missing_action": "请至少配置一个可执行的动作。"
+      "missing_action": "请至少配置一个可执行的动作。",
+      "control_limit": "每台设备最多 8 项，请减少控制项后重试。",
+      "invalid_base": "请重新选择标准设备功能。",
+      "invalid_feature": "设备不支持所选功能，请重新选择。",
+      "invalid_label": "请输入 1–10 个字的标签，单位最多 8 个字。",
+      "missing_tag": "请至少添加一个功能或标签。",
+      "invalid_step": "请检查调节步长，百分比和色温需为正整数。",
+      "missing_feedback": "请为只读标签选择显示内容。"
     },
     "abort": {
       "single_instance_allowed": "已添加 DialtaroKeyX1，请打开现有配置。"
@@ -387,7 +394,14 @@
       "configuration_incomplete": "请继续配置剩余控制项。",
       "invalid_feedback": "请选择反馈来源和对应的状态属性。",
       "invalid_command": "请为遥控器填写有效的指令名称。",
-      "missing_action": "请至少配置一个可执行的动作。"
+      "missing_action": "请至少配置一个可执行的动作。",
+      "control_limit": "每台设备最多 8 项，请减少控制项后重试。",
+      "invalid_base": "请重新选择标准设备功能。",
+      "invalid_feature": "设备不支持所选功能，请重新选择。",
+      "invalid_label": "请输入 1–10 个字的标签，单位最多 8 个字。",
+      "missing_tag": "请至少添加一个功能或标签。",
+      "invalid_step": "请检查调节步长，百分比和色温需为正整数。",
+      "missing_feedback": "请为只读标签选择显示内容。"
     },
     "abort": {
       "inactive_entry": "请打开首个已启用的 DialtaroKeyX1 配置。"

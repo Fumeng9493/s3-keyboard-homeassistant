@@ -28,11 +28,15 @@ def validate(values):
     return result
 
 def role_for(mapping,control):
+    if control.get('kind')=='action' or control['key'].startswith('x'):return ''
     role=control.get('role')
     if role in ROLES[1:]:return role
     if mapping and mapping.get('kind')=='custom':
         item=next((x for x in mapping.get('controls',[]) if x['key']==control['key']),{})
         if item.get('role') in ROLES[1:]:return item['role']
+        key=item.get('feature') or item.get('template')
+        if key in ROLES[1:] and (key=='power' or mapping.get('category')=='climate'):return key
+        if key:return ''
     if control['key'] in ROLES[1:]:return control['key']
     return {'开关':'power','电源':'power','模式':'mode','风速':'fan','温度':'temperature','目标温度':'temperature','设定温度':'temperature'}.get(control.get('label',''),'')
 
@@ -95,7 +99,9 @@ class RemoteState:
             if normalized is not None:
                 reported=normalized;control['value']=normalized
         if role=='temperature' and not control.get('unit'):control['unit']='°C'
-        if role=='power' and control.get('kind')!='readonly':control['kind']='toggle'
+        if role=='power' and control.get('kind')!='readonly' and (
+                control.get('kind')!='relative' or isinstance(reported,bool)):
+            control['kind']='toggle'
         if enabled and role=='temperature':
             for field,setting in [('minimum','temperature_min'),('maximum','temperature_max'),('step','temperature_step')]:
                 if not finite(control.get(field)):control[field]=config[setting]

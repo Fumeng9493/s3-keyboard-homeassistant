@@ -2,6 +2,8 @@
 from copy import deepcopy
 from .profiles import layout, merge
 from functools import wraps
+import json
+from . import editor
 import voluptuous as vol
 from homeassistant.helpers import selector
 
@@ -22,8 +24,15 @@ class NavigationSchema(vol.Schema):
         if isinstance(data,dict) and data.get('_nav') in ('back','devices'):return {'_nav':data['_nav']}
         values=dict(data);values.pop('_nav',None);stay=values.pop('_save_stay',False)
         preview=values.pop('_preview',False)
+        payload=values.pop('_editor',None)
         result=self.forward(values)
-        if preview is True and 'state_entity' in self.forward.schema:result['_preview']=True
+        fields=self.forward.schema
+        if payload is not None and ('state_entity' in fields or 'count' in fields or ('slot' in fields and 'kind' in fields)):
+            try:editor.check_format(payload)
+            except (ValueError,TypeError) as exc:raise vol.Invalid('invalid editor') from exc
+            result['_editor']=payload
+        if preview is True and ('state_entity' in fields or ('count' in fields and payload is not None)):
+            result['_preview']=True
         if stay:result['_save_stay']=True
         return result
 
@@ -33,7 +42,7 @@ class NavigationMixin:
     def _nav_record(self,result):
         if not getattr(self,'_manager',False):return result
         history=getattr(self,'_nav_history',[])
-        identity=(result.get('step_id'),tuple(sorted((k,v) for k,v in (result.get('description_placeholders') or {}).items() if k!='preview')))
+        identity=(result.get('step_id'),tuple(sorted((k,v) for k,v in (result.get('description_placeholders') or {}).items() if k not in ('preview','editor'))))
         frame=dict(result=result,state=self._nav_state(),identity=identity,inputs={})
         if result.get('step_id')=='devices':history=[frame]
         elif result.get('step_id')=='device':
@@ -81,7 +90,7 @@ def navigable(method):
             for key,value in context.items():setattr(self,key,deepcopy(value))
             self._values=deepcopy(self._draft);self._current=deepcopy(self._draft)
             step=previous[-1]['result']['step_id']
-            slot=int(user_input['slot']) if step in ('identity','add','edit_device') else getattr(self,'_pending_slot',None) if step in ('add','edit_device','mapping','control','feature') else None
+            slot=int(user_input['slot']) if step in ('identity','add','edit_device') else getattr(self,'_pending_slot',None) if step in ('add','edit_device','mapping','custom','control','feature') else None
             if slot:
                 self._selected_slot=slot;self._origin=slot
                 for frame in previous:
@@ -90,6 +99,9 @@ def navigable(method):
             if step=='remove' and self._selected_slot not in self._slots():previous=previous[:1]+previous[-1:]
             self._nav_history=previous
             page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
+            if slot and 'editor' in page.get('description_placeholders',{}):
+                info=page['description_placeholders']=dict(page['description_placeholders'])
+                info['editor']=editor.describe(self._draft,slot,json.loads(info['editor'])['kind'])
             if 'preview' in page.get('description_placeholders',{}):
                 page['description_placeholders']=dict(page['description_placeholders'])
                 page['description_placeholders'].pop('preview')
