@@ -129,10 +129,22 @@ for(const path of ["frontend/strings.json","strings.json","translations/zh-Hans.
  const words=JSON.parse(fs.readFileSync(dir+"/"+path,"utf8"));
  for(const scope of ["config","options"]){
    const fields=words[scope].step.mapping.data;
+   assert.equal(fields.mode_up,"模式上一项按钮");
+   assert.equal(fields.mode_down,"模式下一项按钮");
    assert.equal(fields.temperature_up,"温度升高按钮");
    assert.equal(fields.temperature_down,"温度降低按钮");
    assert(!Object.values(fields).some(text=>/[＋+－−-]/.test(text)));
  }
+}
+{
+ const original=panel.flow;
+ for(const [problem,expected] of [[undefined,"暂无控制项"],["设备不可用","设备不可用"],["设备状态未知","设备状态未知"]]){
+  const section=w.document.createElement("div");
+  panel.flow={description_placeholders:{preview:"[]",preview_problem:problem}};
+  panel.feedbackPanel(section);
+  assert.equal(section.textContent,"反馈检查"+expected);
+ }
+ panel.flow=original;
 }
 for(const [name,label] of [["空调 温度＋","空调 温度升高"],["温度－","温度降低"],["音量 +","音量增加"],
  ["风速−","风速减小"],["色温-","色温降低"],["亮度+","亮度增加"],["湿度-","湿度降低"],["电视 频道+","电视 下一频道"],

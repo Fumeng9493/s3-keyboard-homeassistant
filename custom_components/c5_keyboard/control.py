@@ -13,6 +13,7 @@ CLIMATE_OPTIONS = {
 
 def options(attrs, key):
     values=attrs.get(key)
+    if key=='supported_color_modes' and isinstance(values,(set,frozenset)):values=tuple(values)
     return [x for x in values if isinstance(x,str) and x] if isinstance(values,(list,tuple)) else []
 
 def flags(attrs):
@@ -126,6 +127,7 @@ def step_value(state,option,delta):
     choices=control.get('choices')
     if choices:
         value=control['value']
+        if option in ('mode','swing','swing_horizontal','preset'):delta=-delta
         return choices[(choices.index(value)+delta)%len(choices)] if value in choices else choices[0 if delta>0 else -1]
     low,high=control.get('minimum'),control.get('maximum')
     if not isinstance(low,(int,float)) or not isinstance(high,(int,float)) or not math.isfinite(low) or not math.isfinite(high) or high<low:raise ValueError('设备没有提供有效的调整范围')

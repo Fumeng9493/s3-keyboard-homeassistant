@@ -155,7 +155,7 @@ class CompositeFeedbackTests(unittest.IsolatedAsyncioTestCase):
         self.setup_panel(mode_select='select.mode', mode_state='sensor.mode')
         self.put('select.mode', 'cool', options=['cool', 'heat', 'dry'])
         self.put('sensor.mode', '制热')
-        self.assertEqual((await self.post('mode', 1))[2]['option'], 'dry')
+        self.assertEqual((await self.post('mode', 1))[2]['option'], 'cool')
 
     async def test_named_remote_actions_do_not_imply_device_power(self):
         self.setup_panel(power_on='remote.mi', power_on_command='power_on',

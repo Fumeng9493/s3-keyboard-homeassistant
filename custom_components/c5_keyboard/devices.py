@@ -36,7 +36,7 @@ def descriptors(s):
   power();v=a.get('volume_level');numeric('volume','音量',round(v*100) if finite(v) else None,0,100,5,'%','volume_set','volume_level')
   add('mute','静音',a.get('is_volume_muted'),'toggle',supported=type(a.get('is_volume_muted')) is bool,_up='volume_mute',_down='volume_mute',_boolean='is_volume_muted')
   add('playback','播放 / 暂停',status=='playing' if status in ('playing','paused','idle','on','off','buffering') else None,'toggle',playback_state=status,display_value={'playing':'播放中','paused':'已暂停','idle':'空闲','buffering':'缓冲中','off':'已关闭','on':'已就绪'}.get(status,'未反馈'),_up='media_play',_down='media_pause',up_label='播放',down_label='暂停')
-  add('track','切歌',None,'relative',_up='media_next_track',_down='media_previous_track',up_label='下一曲',down_label='上一曲')
+  add('track','切歌',None,'relative',_up='media_previous_track',_down='media_next_track',up_label='上一曲',down_label='下一曲')
   choice('source','音源',a.get('source'),a.get('source_list',[]),'select_source','source')
  elif d=='vacuum':
   add('clean','清扫/回充',status,'relative',_up='start',_down='return_to_base',up_label='清扫',down_label='回充')
@@ -66,7 +66,7 @@ def descriptors(s):
   volume=next(c for c in items if c['key']=='volume')
   volume.update(kind='relative',supported=True,_up='volume_up',_down='volume_down',up_label='增大',down_label='减小')
  masks={'fan':{'percentage':1,'oscillating':2,'preset':8},'cover':{'position':4,'stop':8},'media_player':{'volume':4,'mute':8,'source':2048},'vacuum':{'pause':4,'stop':8,'fan':32}}
- directions={'fan':{'power':(32,16)},'cover':{'movement':(1,2)},'media_player':{'power':(128,256),'playback':(16384,1),'track':(32,16)},'vacuum':{'clean':(8192,16)}}
+ directions={'fan':{'power':(32,16)},'cover':{'movement':(1,2)},'media_player':{'power':(128,256),'playback':(16384,1),'track':(16,32)},'vacuum':{'clean':(8192,16)}}
  for c in items:
   bit=masks.get(d,{}).get(c['key'])
   if 'supported_features' in a:
@@ -115,6 +115,8 @@ def plan(s,key,body,pending=None):
   service=c['_service']
  elif kind=='choice':
   choices=c['choices']
+  # Clockwise selects the preceding entry for cyclic features only.
+  if delta is not None and key in ('mode','source','preset','fan'):delta=-delta
   if delta is not None:value=choices[((choices.index(current) if current in choices else (-1 if delta>0 else 0))+delta)%len(choices)]
   if value not in choices:raise ValueError('choice')
   data[c['_param']]=value;service=c['_service']

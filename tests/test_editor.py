@@ -342,18 +342,80 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.commit(await manager.async_step_standard(page["data_schema"](dict(_editor=data, _save_stay=True))))
         self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], ["power"])
 
-    async def test_standard_remove_all_tags_does_not_restore_defaults(self):
+    async def test_zero_tag_standard_lamp_uses_native_controls_and_empty_editor(self):
         self.commit(await self.edit_lamp(dict(base=["power"], names={"power":"总开关"},
                                              order=["power","x1"], items=[action("场景")])))
         self.commit(await self.edit_lamp(dict(base=[], items=[], names={}, order=[])))
         self.assertEqual(self.entry.options["labels_2"], {})
-        self.assertEqual((await self.slot(2))["controls"], [])
-        await self.turn(2, "power", status=400)
-        await self.turn(2, "x1", status=400)
-        self.hass.services.async_call.assert_not_called()
-        self.commit(await self.edit_lamp(dict(base=[], items=[])))
         self.assertEqual(self.entry.options["extra_2"]["editor"]["base"], [])
-        self.assertEqual((await self.slot(2))["controls"], [])
+        expected = ["power", "brightness", "color_temperature"]
+        self.assertEqual([c["key"] for c in (await self.slot(2))["controls"]], expected)
+        manager = await self.manager()
+        menu = await manager.async_step_slot_2()
+        feedback = json.loads(menu["description_placeholders"]["preview"])
+        self.assertEqual([c["value"] for c in feedback], [True, 50, 4000])
+        self.assertEqual(editor_data(await manager.async_step_configure())["base"], [])
+        await self.turn(2, "power",-1)
+        self.assertEqual(self.hass.services.async_call.call_args.args, ("light","turn_off",{"entity_id":"light.lamp"}))
+        await self.turn(2, "power",1)
+        self.assertEqual(self.hass.services.async_call.call_args.args, ("light","turn_on",{"entity_id":"light.lamp"}))
+        await self.turn(2, "brightness",1)
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]["brightness_pct"], 55)
+        await self.turn(2, "color_temperature",-1)
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]["color_temp_kelvin"], 3900)
+        await self.turn(2, "x1", status=400)
+        self.assertEqual(self.hass.services.async_call.await_count,4)
+        self.permissions.check_entity = lambda e,p: p!="control"
+        await self.turn(2, "power",status=403)
+        self.assertEqual(self.hass.services.async_call.await_count,4)
+
+    async def test_saved_empty_light_upgrade_and_explicit_extra_only(self):
+        # Reopen an untouched old layout directly, without saving it first.
+        self.entry.options = dict(self.entry.data, extra_2=dict(
+            kind="custom", name="附加项", category="custom", controls=[],editor={"base":[],"order":[]}))
+        self.states["light.lamp"].attrs.update(supported_color_modes={"color_temp"})
+        controls = (await self.slot(2))["controls"]
+        self.assertTrue(all(c["supported"] for c in controls))
+        await self.turn(2, "brightness")
+        self.commit(await self.edit_lamp(dict(base=[], items=[action("场景")])))
+        self.assertEqual([c["key"] for c in (await self.slot(2))["controls"]], ["x1"])
+        await self.turn(2, "power", status=400)
+        await self.turn(2, "x1")
+
+    async def test_missing_light_does_not_report_empty_layout_as_online(self):
+        self.commit(await self.edit_lamp(dict(base=[], items=[])))
+        self.states.pop("light.lamp")
+        manager = await self.manager()
+        menu = await manager.async_step_slot_2()
+        self.assertEqual(menu["description_placeholders"]["preview_problem"], "设备不可用")
+        self.assertFalse((await self.slot(2))["available"])
+        await self.turn(2, "power", status=400)
+        self.hass.services.async_call.assert_not_called()
+
+    async def test_direction_pair_upgrade_with_remote_and_custom_text(self):
+        manager, page = await self.add_combined()
+        row = dict(label="信号源", template="source", mode="buttons", up="button.home",
+                   down="remote.tv", down_command="prev", down_remote_device="tv",
+                   up_label="下一信号源", down_label="上一信号源")
+        edited = dict(row,up_label="手动切换")
+        explicit = dict(row,manual_order=True)
+        data = dict(items=[row,edited,explicit])
+        self.commit(await manager.async_step_custom(page["data_schema"](dict(_editor=data,_save_stay=True))))
+        controls = (await self.slot(3))["controls"]
+        self.assertEqual([item["up_label"] for item in controls],["上一信号源","手动切换","下一信号源"])
+        self.assertEqual(controls[0]["down_label"],"下一信号源")
+        await self.turn(3,"c1",1)
+        self.assertEqual(self.hass.services.async_call.call_args.args,
+                         ("remote","send_command",dict(entity_id="remote.tv",command="prev",device="tv")))
+        await self.turn(3,"c1",-1)
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]["entity_id"],"button.home")
+        reopened = await self.manager()
+        await reopened.async_step_slot_3()
+        saved = editor_data(await reopened.async_step_configure())["items"]
+        self.assertEqual(saved[0]["up_command"],"prev")
+        self.assertEqual(saved[0]["down"],"button.home")
+        self.assertEqual(saved[1]["up_label"],"手动切换")
+        self.assertEqual(saved[2]["up_label"],"下一信号源")
 
     async def test_tag_label_limit_and_legacy_names(self):
         data = dict(base=["power"], order=["power", "x1"], names={"power":"客厅总开关"},

@@ -18,7 +18,7 @@ def entities(values):return set(validate(values).values())
 def controls(snapshot,values):
  values=validate(values);result=devices.public(snapshot)
  for c in result:
-  pair=('play','pause') if c['key']=='playback' else ('next','previous') if c['key']=='track' else None
+  pair=('play','pause') if c['key']=='playback' else ('previous','next') if c['key']=='track' else None
   if pair:
    for direction,key in zip(('up','down'),pair):
     if values.get(key):c['can_'+direction]=True
@@ -28,7 +28,7 @@ def controls(snapshot,values):
 
 def plan(snapshot,key,body,values,pending=None):
  values=validate(values);delta=body.get('delta')
- pair=('play','pause') if key=='playback' else ('next','previous') if key=='track' else None
+ pair=('play','pause') if key=='playback' else ('previous','next') if key=='track' else None
  if pair and delta is not None:
   if 'value' in body or type(delta) is not int or not delta or abs(delta)>20:raise ValueError('delta')
   entity=values.get(pair[0 if delta>0 else 1])

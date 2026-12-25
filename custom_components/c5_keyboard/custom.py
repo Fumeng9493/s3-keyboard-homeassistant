@@ -1,6 +1,6 @@
 """Named, ordered controls assembled from HA entities and directional actions."""
 import re
-from . import devices
+from . import devices, templates
 from .composite import trigger, safe_attribute, safe_value, read_choice, target_temperature, power_value, numeric_attribute
 from .remote_commands import command_name, send_command
 
@@ -94,6 +94,7 @@ def validate(config, *, key_prefix='c'):
                         del c[side]
                         c.pop(side+'_remote_device',None)
             if mode=='readonly' and not c.get('feedback'):raise ValueError('empty feedback')
+            if item.get('manual_order') is True:c['manual_order']=True
             for field,default in (('up_label','执行' if single else '增加'),('down_label','' if single else '减少')):
                 value=item.get(field,default)
                 if not isinstance(value,str) or len(value)>8:raise ValueError('direction label')
@@ -104,6 +105,7 @@ def validate(config, *, key_prefix='c'):
 
 def action_fields(item):
     """Expose older shared remote bindings as independent directional actions."""
+    item=templates.directional(item)
     if item.get('mode')!='remote':return item
     result=dict(item,mode='buttons')
     remote=result.pop('remote','')
@@ -245,7 +247,7 @@ def entity_control(hass, config, item, state):
     source=next((x for x in devices.public(state) if x['key']==item['feature']),{}) if state else {}
     public=dict(source,key=item['key'],label=item['label'])
     if item.get('template')=='track' and config.get('editor',{}).get('icon')=='tv':
-        public.update(up_label='下一集',down_label='上一集')
+        public.update(up_label='上一集',down_label='下一集')
     public.setdefault('value',None)
     public.setdefault('supported',False)
     public.setdefault('kind','readonly')
@@ -261,6 +263,7 @@ def entity_control(hass, config, item, state):
 def controls(hass,config):
     result=[]
     for c in config['controls']:
+        c=templates.directional(c)
         if c['mode']=='entity':
             result.append(entity_control(hass,config,c,snapshot(hass,c['entity'])))
             continue
@@ -289,6 +292,7 @@ def slot_payload(hass,config,slot,user,policy):
 def plan(hass,config,key,body,pending=None):
     c=next((c for c in config['controls'] if c['key']==key),None)
     if not c:raise ValueError('unknown control')
+    c=templates.directional(c)
     if c['mode']=='entity':
         s=snapshot(hass,c['entity'])
         if not s:raise ValueError('entity missing')

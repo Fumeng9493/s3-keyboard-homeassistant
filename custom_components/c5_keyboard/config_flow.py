@@ -271,15 +271,20 @@ class DeviceManager(NavigationMixin):
         elif kind:
             state=custom.snapshot(self.hass,self._draft['device_'+str(self._selected_slot)])
             controls=devices.public(state) if state else []
+            if not state or state.get('state')=='unavailable':
+                info['preview_problem']='设备不可用'
+            elif state.get('state')=='unknown':
+                info['preview_problem']='设备状态未知'
             info['preview']=json.dumps([dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),
                 source_entity=state['entity_id']) for c in controls if c.get('supported') or c.get('value') is not None],ensure_ascii=False)
         extra=self._draft.get('extra_'+str(self._selected_slot))
         if extra:
             base=json.loads(info.get('preview','[]'))
             if not mapping:
-                chosen=extra.get('editor',{}).get('base',[])
-                base=[dict(key=c['key'],label=c['label'],value=c.get('value'),unit=c.get('unit'),source_entity=state['entity_id'])
-                      for c in controls if c['key'] in chosen]
+                chosen=editor.native_keys(self._draft,self._selected_slot)
+                if chosen is not None:
+                    base=[dict(key=c['key'],label=c['label'],value=c.get('value'),unit=c.get('unit'),source_entity=state['entity_id'])
+                          for c in controls if c['key'] in chosen]
             aliases=self._draft.get('labels_'+str(self._selected_slot),{})
             info['preview']=json.dumps(editor.ordered(base+editor.preview(self.hass,extra),extra,aliases),ensure_ascii=False)
         return self.async_show_menu(step_id='device',menu_options=options,description_placeholders=info)
@@ -354,7 +359,7 @@ class DeviceManager(NavigationMixin):
                     # An already open panel from before the split can still submit its tags.
                     if '_editor' in user_input:self._apply_standard(user_input['_editor'])
                     elif step=='edit_device' and entity!=current_entity and self._save_stay_requested:
-                        # Replacing a source directly must not re-enable all default controls.
+                        # Start a fresh editor without importing labels from the old source.
                         self._apply_standard(dict(base=[],items=[],names={},order=[]))
                     return await self._mapping_done()
                 if compatible and self._draft.get('remote_'+str(origin)):

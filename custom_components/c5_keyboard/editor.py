@@ -95,6 +95,17 @@ def tag_layout(data, legacy):
     return dict(order=list(order), names={k:v.strip() for k,v in names.items()})
 
 
+def native_keys(values, slot):
+    """None uses native capabilities. Keep an empty tag editor independent of runtime."""
+    suffix = str(slot)
+    extra = values.get('extra_' + suffix) or {}
+    keys = extra.get('editor', {}).get('base')
+    if (keys == [] and extra.get('controls') == [] and not values.get('custom_' + suffix)
+            and (values.get('device_' + suffix) or '').startswith('light.')):
+        return None
+    return keys
+
+
 def ordered(controls, extra, aliases=None):
     settings=(extra or {}).get('editor',{})
     order=settings.get('order',settings.get('base',[]))

@@ -161,12 +161,15 @@ class RemoteState:
             if current not in options and candidate in options:current=candidate
             if current not in options and control.get('value') is not None:return body,None
             start=options.index(current) if current in options else options.index(config['initial_'+role])
-            target=options[(start+delta)%len(options)]
+            # Keep the actual pulse direction intact. Only the predicted
+            # position in a previous/next list has the opposite sign.
+            option_delta=-delta if control.get('up_label','').startswith('上一') else delta
+            target=options[(start+option_delta)%len(options)]
         changed=dict(body)
         if delta is not None:changed['delta']=effective
         # A pending target must not be persisted as a confirmed appliance value.
         key=None if feedback else identity(values,slot,mapping,control,config)
-        return changed,dict(key=key,role=role,current=current,target=target,delta=effective,config=config)
+        return changed,dict(key=key,role=role,current=current,target=target,delta=option_delta if role in ('mode','fan') else effective,config=config)
     def commit(self,prediction,completed,total):
         if not prediction or prediction['key'] is None:return
         value=prediction['target'];role=prediction['role']

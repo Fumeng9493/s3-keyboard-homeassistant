@@ -127,8 +127,9 @@ class ApplianceControlsTests(unittest.IsolatedAsyncioTestCase):
         cfg = self.mapping(dict(label="切换输入", mode="entity", entity="media_player.tv",
                                 feature="source", feedback="sensor.input"))
         calls, value = custom.plan(self.hass, cfg, "c1", {"delta": 1})
-        self.assertEqual(value, "USB")
-        self.assertEqual(calls[0][2], {"entity_id": "media_player.tv", "source": "USB"})
+        self.assertEqual(value, "TV")
+        self.assertEqual(calls[0][2], {"entity_id": "media_player.tv", "source": "TV"})
+        self.assertEqual(custom.plan(self.hass, cfg, "c1", {"delta": -1})[1], "USB")
         self.put("sensor.input", "unknown")
         with self.assertRaises(ValueError):
             custom.plan(self.hass, cfg, "c1", {"delta": 1})

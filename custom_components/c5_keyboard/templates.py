@@ -71,13 +71,13 @@ _TEMPLATES = {
     "tv": [
         _power("media_player"),
         _VOLUME,
-        _control("channel", "频道", "下一频道", "上一频道",
-                 ("频道加", "频道+", "下一频道", "下一个频道", "channel_up", "ch_up"),
-                 ("频道减", "频道-", "上一频道", "上一个频道", "channel_down", "ch_down")),
+        _control("channel", "频道", "上一频道", "下一频道",
+                 ("频道减", "频道-", "上一频道", "上一个频道", "channel_down", "ch_down"),
+                 ("频道加", "频道+", "下一频道", "下一个频道", "channel_up", "ch_up")),
         _MUTE,
-        _control("source", "信号源", "下一信号源", "上一信号源",
-                 ("下一信号源", "下一个信号源", "next_source", "input_next"),
+        _control("source", "信号源", "上一信号源", "下一信号源",
                  ("上一信号源", "上一个信号源", "previous_source", "input_previous"),
+                 ("下一信号源", "下一个信号源", "next_source", "input_next"),
                  media_player="source"),
         _PLAYBACK,
         _SEEK,
@@ -87,8 +87,8 @@ _TEMPLATES = {
         _control("nav_horizontal", "左右导航", "向右", "向左",
                  ("向右", "方向右", "右方向键", "dpad_right", "cursor_right"),
                  ("向左", "方向左", "左方向键", "dpad_left", "cursor_left")),
-        _control("track", "选集", "下一集", "上一集",
-                 ("下一集", "下集", "next_episode"), ("上一集", "上集", "previous_episode"),
+        _control("track", "选集", "上一集", "下一集",
+                 ("上一集", "上集", "previous_episode"), ("下一集", "下集", "next_episode"),
                  media_player="track"),
         _press("confirm", "确认", "确认", "确定键", "dpad_center", "enter_key", "ok"),
         _press("back", "返回", "返回", "返回键", "go_back", "back"),
@@ -102,12 +102,12 @@ _TEMPLATES = {
     ],
     "media_player": [
         _power("media_player"), _VOLUME, _PLAYBACK,
-        _control("track", "切歌", "下一曲", "上一曲",
-                 ("下一曲", "下一首", "next_track"), ("上一曲", "上一首", "previous_track"),
+        _control("track", "切歌", "上一曲", "下一曲",
+                 ("上一曲", "上一首", "previous_track"), ("下一曲", "下一首", "next_track"),
                  media_player="track"),
         _MUTE,
-        _control("source", "音源", "下一音源", "上一音源",
-                 ("下一音源", "next_source"), ("上一音源", "previous_source"),
+        _control("source", "音源", "上一音源", "下一音源",
+                 ("上一音源", "previous_source"), ("下一音源", "next_source"),
                  media_player="source"),
         _SEEK, _POWER_TOGGLE, _MUTE_TOGGLE, _PLAY_TOGGLE,
         _press("favorite", "收藏", "加入收藏", "add_favorite"),
@@ -118,20 +118,20 @@ _TEMPLATES = {
         _control("temperature", "设定温度", "升温", "降温",
                  ("升温", "温度加", "温度+", "temperature_up"),
                  ("降温", "温度减", "温度-", "temperature_down"), climate="temperature"),
-        _control("mode", "模式", "下一模式", "上一模式",
-                 ("下一模式", "模式下一项", "mode_next"),
-                 ("上一模式", "模式上一项", "mode_previous"), climate="mode"),
+        _control("mode", "模式", "上一模式", "下一模式",
+                 ("上一模式", "模式上一项", "mode_previous"),
+                 ("下一模式", "模式下一项", "mode_next"), climate="mode"),
         _control("fan", "风速", "增大风速", "减小风速",
                  ("风速加", "风速+", "风速增加", "fan_speed_up"),
                  ("风速减", "风速-", "风速减少", "fan_speed_down"), climate="fan"),
-        _control("swing", "上下摆风", "下一档", "上一档",
-                 ("上下摆风下一档", "swing_next"), ("上下摆风上一档", "swing_previous"),
+        _control("swing", "上下摆风", "上一档", "下一档",
+                 ("上下摆风上一档", "swing_previous"), ("上下摆风下一档", "swing_next"),
                  climate="swing"),
-        _control("swing_horizontal", "左右摆风", "下一档", "上一档",
-                 ("左右摆风下一档", "horizontal_swing_next"),
-                 ("左右摆风上一档", "horizontal_swing_previous"), climate="swing_horizontal"),
-        _control("preset", "预设", "下一预设", "上一预设",
-                 ("下一预设", "preset_next"), ("上一预设", "preset_previous"), climate="preset"),
+        _control("swing_horizontal", "左右摆风", "上一档", "下一档",
+                 ("左右摆风上一档", "horizontal_swing_previous"),
+                 ("左右摆风下一档", "horizontal_swing_next"), climate="swing_horizontal"),
+        _control("preset", "预设", "上一预设", "下一预设",
+                 ("上一预设", "preset_previous"), ("下一预设", "preset_next"), climate="preset"),
         _control("humidity", "设定湿度", "增加湿度", "降低湿度",
                  ("湿度加", "humidity_up"), ("湿度减", "humidity_down"), climate="humidity"),
         _reading("room_temperature", "室温", "current_temperature"),
@@ -145,10 +145,10 @@ _TEMPLATES = {
         _control("color_temperature", "色温", "调冷", "调暖",
                  ("调冷", "色温加", "色温+", "color_temp_up"),
                  ("调暖", "色温减", "色温-", "color_temp_down"), light="color_temperature"),
-        _control("color", "颜色", "下一颜色", "上一颜色",
-                 ("下一颜色", "下一个颜色", "color_next"), ("上一颜色", "上一个颜色", "color_previous")),
-        _control("effect", "灯效", "下一灯效", "上一灯效",
-                 ("下一灯效", "effect_next"), ("上一灯效", "effect_previous")),
+        _control("color", "颜色", "上一颜色", "下一颜色",
+                 ("上一颜色", "上一个颜色", "color_previous"), ("下一颜色", "下一个颜色", "color_next")),
+        _control("effect", "灯效", "上一灯效", "下一灯效",
+                 ("上一灯效", "effect_previous"), ("下一灯效", "effect_next")),
         _press("night", "小夜灯", "小夜灯", "夜灯模式", "night_light"),
         _press("scene", "灯光场景", "灯光场景", "lighting_scene"),
         _POWER_TOGGLE, _TIMER,
@@ -172,8 +172,8 @@ _TEMPLATES = {
                  ("风速减", "风速-", "风速减少", "fan_speed_down"), fan="percentage"),
         _control("oscillating", "摇头", "开启摇头", "停止摇头",
                  ("开启摇头", "oscillate_on"), ("停止摇头", "oscillate_off"), fan="oscillating"),
-        _control("preset", "预设", "下一模式", "上一模式",
-                 ("下一模式", "preset_next"), ("上一模式", "preset_previous"), fan="preset"),
+        _control("preset", "预设", "上一模式", "下一模式",
+                 ("上一模式", "preset_previous"), ("下一模式", "preset_next"), fan="preset"),
         _control("direction", "风向", "正转", "反转",
                  ("正转", "fan_forward"), ("反转", "fan_reverse"), fan="direction"),
         _press("oscillate_toggle", "切换摇头", "摇头切换", "oscillate_toggle"),
@@ -202,8 +202,8 @@ _TEMPLATES = {
                  vacuum="clean"),
         _press("pause", "暂停", "暂停清扫", "pause_cleaning", vacuum="pause"),
         _press("stop", "停止", "停止清扫", "stop_cleaning", vacuum="stop"),
-        _control("fan", "吸力", "下一档", "上一档",
-                 ("吸力加", "吸力增加", "suction_up"), ("吸力减", "吸力减少", "suction_down"),
+        _control("fan", "吸力", "上一档", "下一档",
+                 ("吸力减", "吸力减少", "suction_down"), ("吸力加", "吸力增加", "suction_up"),
                  vacuum="fan"),
         _press("locate", "寻找机器", "寻找机器人", "找机器", "locate_vacuum"),
         _press("spot", "定点清扫", "定点清扫", "clean_spot"),
@@ -214,8 +214,8 @@ _TEMPLATES = {
         _control("humidity", "设定湿度", "增加湿度", "降低湿度",
                  ("湿度加", "湿度+", "humidity_up"), ("湿度减", "湿度-", "humidity_down"),
                  humidifier="humidity"),
-        _control("mode", "模式", "下一模式", "上一模式",
-                 ("下一模式", "mode_next"), ("上一模式", "mode_previous"), humidifier="mode"),
+        _control("mode", "模式", "上一模式", "下一模式",
+                 ("上一模式", "mode_previous"), ("下一模式", "mode_next"), humidifier="mode"),
         _reading("current_humidity", "当前湿度", "current_humidity"), _reading("water", "水位"),
         _press("sleep", "睡眠模式", "睡眠模式", "sleep_mode"), _POWER_TOGGLE, _TIMER,
     ],
@@ -226,8 +226,8 @@ _TEMPLATES = {
                  ("升高水温", "water_temp_up"), ("降低水温", "water_temp_down"),
                  water_heater="temperature"),
         _reading("water_current", "当前水温", "current_temperature"),
-        _control("water_mode", "热水模式", "下一模式", "上一模式",
-                 ("下一热水模式", "water_mode_next"), ("上一热水模式", "water_mode_previous"),
+        _control("water_mode", "热水模式", "上一模式", "下一模式",
+                 ("上一热水模式", "water_mode_previous"), ("下一热水模式", "water_mode_next"),
                  water_heater="mode"),
     ],
 }
@@ -241,3 +241,25 @@ def catalog(icon):
 def domains(icon):
     """Prefer compatible HA entities without excluding script-only devices."""
     return list(_DOMAINS.get(icon, ()))
+
+# Previous releases saved the generated hints directly into each tag.
+_OLD_PAIRS = {(t["id"], t["down_label"], t["up_label"])
+              for group in _TEMPLATES.values() for t in group
+              if t["up_label"].startswith("上一") and t["down_label"].startswith("下一")}
+
+
+def directional(item):
+    """Move each untouched legacy hint and its associated binding as a unit."""
+    if (item.get("mode") not in ("buttons", "remote") or item.get("single")
+            or item.get("manual_order") or not isinstance(item.get("template"), str)
+            or not isinstance(item.get("up_label"), str) or not isinstance(item.get("down_label"), str)
+            or (item["template"], item["up_label"], item["down_label"]) not in _OLD_PAIRS):
+        return item
+    result = dict(item)
+    for suffix in ("", "_command", "_remote_device", "_label"):
+        for side, other in (("up", "down"), ("down", "up")):
+            if other + suffix in item:
+                result[side + suffix] = item[other + suffix]
+            else:
+                result.pop(side + suffix, None)
+    return result

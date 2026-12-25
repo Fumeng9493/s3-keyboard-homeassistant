@@ -453,8 +453,8 @@ def controls(hass, config, *, diagnostics=False):
         down = direct or usable(states.get('power_off' if power else key + '_down'))
         result.append(dict(
             key=key, label=label, value=value, kind=kind, supported=up or down, can_up=up, can_down=down,
-            up_label='开启' if power else '升温' if key == 'temperature' else '增加',
-            down_label='关闭' if power else '降温' if key == 'temperature' else '减少', **extra))
+            up_label='开启' if power else '升温' if key == 'temperature' else '上一模式' if key == 'mode' else '增加',
+            down_label='关闭' if power else '降温' if key == 'temperature' else '下一模式' if key == 'mode' else '减少', **extra))
     return result
 
 
@@ -535,6 +535,8 @@ def plan(hass, config, option, body, pending=None):
             current = _choice_match(option, current, choices)
             if current not in choices:
                 current = read_choice(state(hass, config, option + '_select'), option)
+            if option == 'mode':
+                delta = -delta
             start = choices.index(current) if current in choices else (-1 if delta > 0 else 0)
             value = choices[(start + delta) % len(choices)]
         if value not in choices:

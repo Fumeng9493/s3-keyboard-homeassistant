@@ -200,7 +200,7 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
         slot=payload['slot']
         extra=values.get('extra_'+str(slot))
         if extra and 'controls' in payload:
-            base_keys=extra.get('editor',{}).get('base')
+            base_keys=editor.native_keys(values,slot)
             if base_keys is not None:
                 by_key={c['key']:c for c in payload['controls']}
                 payload['controls']=[by_key[k] for k in base_keys if k in by_key]
@@ -215,7 +215,7 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
         for control in payload.get('controls',[]):
             if values.get('icon_'+str(payload['slot']))=='tv':
                 if control['key']=='track':
-                    control.update(label='选集',up_label='下一集',down_label='上一集',custom_label=True)
+                    control.update(label='选集',up_label='上一集',down_label='下一集',custom_label=True)
                 if control['key']=='source':control.update(label='信号源',custom_label=True)
             if aliases.get(control['key']):
                 control.update(label=aliases[control['key']],custom_label=True)
@@ -299,7 +299,7 @@ class KeyboardPanelView(HomeAssistantView):
             is_extra=bool(extra and re.fullmatch(r'x[1-8]',option))
             if is_extra:
                 mapping=custom.validate(extra,key_prefix='x')
-            elif extra and 'base' in extra.get('editor',{}) and option not in extra['editor']['base']:
+            elif (native := editor.native_keys(values,slot)) is not None and option not in native:
                 raise ValueError('disabled control')
             elif mapping:
                 mapping=validate_mapping(mapping)

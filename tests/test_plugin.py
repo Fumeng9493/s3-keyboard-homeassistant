@@ -571,7 +571,7 @@ class RemoteAndNavigationTests(HandlerTests):
   self.entry.options=(await f.async_step_finish())['data'];await self.post('temperature',2)
   self.assertEqual((await self.get())['temperature']['display_value'],23)
  async def test_mode_fan_model_values_and_reload(self):
-  await self.post('mode',1);await self.post('fan',3)
+  await self.post('mode',-1);await self.post('fan',3)
   c=await self.get();self.assertEqual(c['mode']['display_value'],'制热');self.assertEqual(c['fan']['display_value'],'高速')
   await integration.async_unload_entry(self.hass,self.entry);await integration.async_setup_entry(self.hass,self.entry)
   c=await self.get();self.assertEqual(c['fan']['display_value'],'高速')
@@ -656,7 +656,7 @@ async def test_save_added_standard_device_stays_editable(self):
  r=await f.async_step_edit_device(r['data_schema'](dict(slot='3',name='新灯',kind='standard',entity='light.lamp',_save_stay=True)));self.assertFalse(r.get('errors'));self.assertEqual(self.entry.options['alias_3'],'新灯')
 
 async def test_chinese_labels_leave_service_values_unchanged(self):
- await self.post('mode',1);await self.post('fan',3)
+ await self.post('mode',-1);await self.post('fan',3)
  c=await self.get();self.assertEqual(c['mode']['display_value'],'制热');self.assertEqual(c['fan']['display_value'],'高速')
  # Simulated remote memory remains internal English values, never Chinese.
  remote=self.hass.data['c5_keyboard']['entries']['panel1']['remote']

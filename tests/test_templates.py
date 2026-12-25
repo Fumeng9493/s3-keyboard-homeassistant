@@ -61,13 +61,39 @@ class TemplateTests(unittest.TestCase):
                         self.assertTrue(options[key]["supported"])
                         self.assertEqual(item["single"], options[key]["kind"] == "action")
 
+    def test_previous_next_labels_and_matching(self):
+        count = 0
+        for icon in self.icons:
+            for row in templates.catalog(icon):
+                if not row["up_label"].startswith(("上一","下一")):
+                    continue
+                count += 1
+                self.assertTrue(row["up_label"].startswith("上一"))
+                self.assertEqual(row["down_label"], "下一" + row["up_label"][2:])
+                self.assertFalse(any("下一" in x or "next" in x for x in row["match_up"]))
+                self.assertFalse(any("上一" in x or "previous" in x for x in row["match_down"]))
+        self.assertEqual(count, 15)
+
+    def test_media_previous_next_actions_and_one_way_features(self):
+        from c5_keyboard_test import media_actions
+        tv = dict(entity_id="media_player.tv",state="on",attributes={"supported_features":16})
+        track=next(c for c in devices.public(tv) if c["key"]=="track")
+        self.assertTrue(track["can_up"])
+        self.assertFalse(track["can_down"])
+        self.assertEqual(devices.plan(tv,"track",dict(delta=1))[0][0][1],"media_previous_track")
+        tv["attributes"]["supported_features"]=32
+        self.assertEqual(devices.plan(tv,"track",dict(delta=-1))[0][0][1],"media_next_track")
+        overrides = dict(previous="button.prev",next="button.next")
+        for direction,expected in [(1,"button.prev"),(-1,"button.next")]:
+            self.assertEqual(media_actions.plan(tv,"track",dict(delta=direction),overrides)[0][0][2]["entity_id"],expected)
+
     def test_tv_channels_are_not_media_tracks(self):
         tv = {c["id"]: c for c in templates.catalog("tv")}
         self.assertTrue(set("power volume channel mute source playback seek nav_vertical "
                             "nav_horizontal track confirm back home menu app".split()) <= set(tv))
         self.assertFalse(tv["channel"]["features"])
-        self.assertIn("频道+", tv["channel"]["match_up"])
-        self.assertIn("频道-", tv["channel"]["match_down"])
+        self.assertIn("频道-", tv["channel"]["match_up"])
+        self.assertIn("频道+", tv["channel"]["match_down"])
         self.assertEqual(tv["track"]["features"], {"media_player": "track"})
         self.assertEqual(tv["nav_vertical"]["up_label"], "向上")
         self.assertEqual(tv["nav_horizontal"]["up_label"], "向右")
