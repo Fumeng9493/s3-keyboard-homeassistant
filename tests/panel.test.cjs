@@ -13,11 +13,19 @@ const submit=()=>{sent=null;root.querySelector("form").dispatchEvent(new w.Event
 const field=k=>panel.inputs.find(([f])=>f.name===k)[1];
 const make=(name,values)=>({name,default:values[0],selector:{select:{options:values.map(value=>({value,label:value}))}}});
 const icons="空调 灯光 音箱 窗帘 风扇 智能开关 插座 电视 门锁 扫地机器人 加湿器 温度计".split(' ');
-const inputs=[make("icon",icons),make("kind",["standard","combined"]),{name:"entity",selector:{entity:{domain:["climate"]}}}];
+const inputs=[{name:"name"},make("icon",icons),make("kind",["standard","combined"]),{name:"entity",selector:{entity:{domain:["climate"]}}}];
 const change=(k,v)=>{field(k).value=v;field(k).dispatchEvent(new w.Event("change"))};
 const check=next=>{assert.equal(root.querySelectorAll("form button.save").length,1);assert.equal(root.querySelector("button.save").textContent,next?"下一步配置":"保存设置");assert.equal(submit()._save_stay,!next)};
 for(const step_id of ["add","edit_device"]){
  panel.flow={type:"form",step_id,data_schema:inputs};panel.render();
+ assert(field("name").required);assert.equal(field("name").maxLength,32);
+ for(const kind of ["standard","combined"]){
+   change("kind",kind);field("entity").value="ac";
+   for(const invalid of ["","   ","　"]){
+     change("name",invalid);assert.equal(submit(),null);
+   }
+ }
+ change("name","客厅设备");
  assert.equal(field('icon').options.length,12);
  for(const label of icons){
   change('icon',label);assert.deepEqual([...field('kind').options].map(o=>o.textContent),["标准"+label,"组合"+label]);

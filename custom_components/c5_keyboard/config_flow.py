@@ -93,6 +93,7 @@ class MappingFlow:
                     extra=editor.build(self.hass,raw,'附加项','custom',user_input.get('pulse_interval',.15),
                                        kind=kind,previous=extra,aliases=self._values.get('labels_'+str(i)))
                 candidate=dict(user_input,kind=kind)
+                if self._values.get('alias_'+str(i)):candidate['name']=self._values['alias_'+str(i)]
                 if raw is not None and 'base' in raw:
                     candidate['cards']=raw['base']
                 elif raw is None:
@@ -124,6 +125,7 @@ class MappingFlow:
         info={'slot':str(i),'category':category,'attributes':attribute_keys()}
         raw=(user_input or {}).get('_editor')
         if user_input is not None:
+            if self._values.get('alias_'+str(i)):user_input=dict(user_input,name=self._values['alias_'+str(i)])
             try:
                 if raw is not None:
                     config=editor.build(self.hass,raw,user_input['name'],category,user_input['pulse_interval'],previous=current,
@@ -268,9 +270,11 @@ class DeviceManager(NavigationMixin):
         self._origin=self._selected_slot
         return await self._source_form('edit_device',user_input)
     def _identity_fields(self,current_slot=None,name=''):
+        if current_slot and not name:
+            name=self._draft.get('custom_'+str(current_slot),{}).get('name','')
         free=[i for i in range(1,7) if i not in self._slots() or i==current_slot]
         fields={vol.Required('slot',default=str(current_slot or free[0])):select([{'value':str(i),'label':'按键 '+str(i)} for i in free]),
-                vol.Optional('name',description={'suggested_value':name} if name else {}):vol.All(str,vol.Length(max=32))}
+                vol.Required('name',description={'suggested_value':name} if name else {}):vol.All(str,vol.Length(min=1,max=32))}
         suffix=str(current_slot)
         icon=normalized(self._draft.get('icon_'+suffix))
         if icon=='default':
@@ -283,7 +287,7 @@ class DeviceManager(NavigationMixin):
         slot=int(raw)
         if str(slot)!=str(raw) or not 1<=slot<=6 or slot in self._slots() and slot!=current_slot:raise ValueError('occupied')
         name=data.get('name','')
-        if not isinstance(name,str) or len(name.strip())>32:raise ValueError('name')
+        if not isinstance(name,str) or not 1<=len(name.strip())<=32:raise ValueError('name')
         return slot,name.strip()
     async def _source_form(self,step,user_input):
         errors={};origin=self._origin;existing=self._draft.get('custom_'+str(origin),{}) if origin else {}
@@ -323,7 +327,7 @@ class DeviceManager(NavigationMixin):
                 if existing.get('kind')==kind and self._draft.get('remote_'+str(origin)):
                     self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                 if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
-                    self._values['custom_'+str(slot)]=deepcopy(existing)
+                    self._values['custom_'+str(slot)]=dict(deepcopy(existing),name=name)
                     if self._draft.get('remote_'+str(origin)):self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                     return await self._mapping_done()
                 self._current={'custom_'+str(slot):deepcopy(existing) if existing.get('kind')==kind else {}}
@@ -347,7 +351,8 @@ class DeviceManager(NavigationMixin):
                 self._clear_slot(values,origin)
                 for prefix,value in old.items():
                     if value:values[prefix+str(slot)]=value
-                if name:values['alias_'+str(slot)]=name
+                values['alias_'+str(slot)]=name
+                if old['custom_']:values['custom_'+str(slot)]['name']=name
                 values['icon_'+str(slot)]=normalized(user_input.get('icon',old.get('icon_','default')))
                 self._draft=values;return await self.async_step_devices()
             except (ValueError,TypeError,KeyError):errors['base']='invalid_device'

@@ -14,6 +14,9 @@ class NavigationSchema(vol.Schema):
         fields={vol.Optional('_nav',default='continue'):selector.SelectSelector(selector.SelectSelectorConfig(options=[{'value':'continue','label':'继续 / 保存本页'},{'value':'back','label':'← 返回上一级'},{'value':'devices','label':'← 返回设备列表'}],mode='dropdown'))}
         for marker,validator in forward.schema.items():
             key=marker.schema if isinstance(marker,vol.Marker) else marker
+            # The device name belongs to the first step. The forward schema
+            # supplies its default to the underlying mapping validators.
+            if key=='name' and step in ('mapping','custom'):continue
             description=getattr(marker,'description',None)
             default=inputs[key] if key in inputs else getattr(marker,'default',vol.UNDEFINED)
             if key in inputs:description=dict(description or {},suggested_value=inputs[key])

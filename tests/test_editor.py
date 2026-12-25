@@ -211,10 +211,59 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         back = await manager.async_step_standard(page["data_schema"](dict(_nav="back")))
         self.assertEqual(back["step_id"], "device")
 
+    async def test_device_name_required_for_new_and_existing_devices(self):
+        for step in ("add", "edit_device", "identity"):
+            manager = await self.manager()
+            if step != "add":
+                await manager.async_step_slot_2()
+            method = getattr(manager, "async_step_" + step)
+            page = await method()
+            schema = page["data_schema"]
+            values = dict(slot="3" if step=="add" else "2", icon="light")
+            if step != "identity":
+                values.update(entity="light.lamp" if step=="edit_device" else "switch.power", kind="standard")
+            draft = copy.deepcopy(manager._draft)
+            for invalid in (values, dict(values, name=""), dict(values, name="灯"*33)):
+                with self.assertRaises(vol.Invalid):
+                    schema(invalid)
+            self.assertEqual(schema(dict(_nav="back")), dict(_nav="back"))
+            for invalid in (values, dict(values, name=""), dict(values, name=" 　")):
+                result = await method(invalid)
+                self.assertTrue(result["errors"])
+                self.assertEqual(manager._draft, draft)
+            self.hass.config_entries.async_update_entry.assert_not_called()
+        manager = await self.manager()
+        page = await manager.async_step_add()
+        bad = dict(slot="3", name="   ", kind="combined", icon="light")
+        self.assertTrue((await manager.async_step_add(page["data_schema"](bad)))["errors"])
+        self.hass.config_entries.async_update_entry.assert_not_called()
+
+    async def test_name_only_in_basic_settings_for_legacy_device(self):
+        self.entry.options["custom_3"] = dict(kind="climate", name="卧式空调", power_on="button.home")
+        self.entry.options["icon_3"] = "climate"
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_edit_device()
+        marker = next(k for k in page["data_schema"].schema if k.schema=="name")
+        self.assertEqual(marker.description["suggested_value"], "卧式空调")
+        args = dict(name="  新空调  ", icon="climate", kind="combined", slot="3", _save_stay=True)
+        self.commit(await manager.async_step_edit_device(page["data_schema"](args)))
+        self.assertEqual(self.entry.options["custom_3"]["name"], "新空调")
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        self.assertNotIn("name", page["data_schema"].schema)
+        args = dict(name="旧页面", power_on="button.home", _editor=dict(base=["power"], items=[]), _save_stay=True)
+        page = await manager.async_step_mapping(page["data_schema"](args))
+        self.commit(page)
+        self.assertNotIn("name", page["data_schema"].schema)
+        self.assertEqual(self.entry.options["custom_3"]["name"], "新空调")
+        self.assertEqual((await self.slot(3))["name"], "新空调")
+
     async def test_standard_add_empty_then_add_tag(self):
         manager = await self.manager()
         page = await manager.async_step_add()
-        form = dict(slot="3", kind="standard", icon="switch", entity="switch.power", _next=True)
+        form = dict(slot="3", name="卧室开关", kind="standard", icon="switch", entity="switch.power", _next=True)
         page = await manager.async_step_add(page["data_schema"](form))
         self.assertEqual(editor_data(page), dict(base=[], items=[]))
         empty = dict(base=[], items=[], names={}, order=[])
@@ -528,9 +577,11 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(info["data"]["items"], [])
                 self.assertEqual(info["data"].get("base", []), [])
                 items = [action("自定义") for _ in range(8)]
-                data = page["data_schema"](dict(name="设备", _editor=dict(info["data"], items=items), _save_stay=True))
+                self.assertNotIn("name", page["data_schema"].schema)
+                data = page["data_schema"](dict(_editor=dict(info["data"], items=items), _save_stay=True))
                 handler = manager.async_step_mapping if icon in ("climate", "light") else manager.async_step_custom
                 self.commit(await handler(data))
+                self.assertEqual(self.entry.options["custom_3"]["name"], "客厅")
                 slot = await self.slot(3)
                 self.assertEqual(slot["kind"], category)
                 self.assertTrue(slot["available"])

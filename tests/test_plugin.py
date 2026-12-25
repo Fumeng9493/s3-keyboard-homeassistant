@@ -330,11 +330,11 @@ class DeviceManagerTests(HandlerTests):
   self.hass.data['c5_keyboard']['entries']['panel1']['secure_links']=types.SimpleNamespace(links={a:{},b:{}})
   f=await self.manager()
   self.assertEqual((await f.async_step_keyboard_1())['description_placeholders']['selected_serial'],a)
-  await f.async_step_add(dict(slot='3',kind='standard',entity='climate.ac'))
+  await f.async_step_add(dict(slot='3',name='测试设备',kind='standard',entity='climate.ac'))
   f.config_entry.options=(await f.async_step_finish())['data']
   await f.async_step_keyboard_2()
   self.assertEqual(f._slots(),[])
-  await f.async_step_add(dict(slot='3',kind='standard',entity='light.lamp'))
+  await f.async_step_add(dict(slot='3',name='测试设备',kind='standard',entity='light.lamp'))
   f.config_entry.options=(await f.async_step_finish())['data']
   await f.async_step_keyboard_1()
   self.assertEqual(f._draft['device_3'],'climate.ac')
@@ -348,13 +348,13 @@ class DeviceManagerTests(HandlerTests):
   r=await f.async_step_finish();self.assertEqual(r['data'],dict(name='我的家',alias_3='卧室空调',device_3='climate.ac',icon_3='default'))
  async def test_add_two_devices_without_overwriting_first(self):
   f=await self.manager()
-  await f.async_step_add(dict(slot='3',kind='standard',entity='climate.ac'))
-  r=await f.async_step_add(dict(slot='6',kind='standard',entity='light.lamp'))
+  await f.async_step_add(dict(slot='3',name='测试设备',kind='standard',entity='climate.ac'))
+  r=await f.async_step_add(dict(slot='6',name='测试设备',kind='standard',entity='light.lamp'))
   self.assertTrue({'slot_3','slot_6'}<=set(r['menu_options']))
   r=await f.async_step_finish();self.assertEqual(r['data']['device_3'],'climate.ac');self.assertEqual(r['data']['device_6'],'light.lamp')
  async def test_duplicate_slot_and_entity_rejected(self):
   f=await self.manager({'name':'home','device_3':'climate.ac'});original=dict(f._draft)
-  for data in (dict(slot='3',kind='standard',entity='light.lamp'),dict(slot='4',kind='standard',entity='climate.ac'),dict(slot=True,kind='standard',entity='light.lamp'),dict(slot='0',kind='standard',entity='light.lamp')):
+  for data in (dict(slot='3',name='测试设备',kind='standard',entity='light.lamp'),dict(slot='4',name='测试设备',kind='standard',entity='climate.ac'),dict(slot=True,name='测试设备',kind='standard',entity='light.lamp'),dict(slot='0',name='测试设备',kind='standard',entity='light.lamp')):
    r=await f.async_step_add(data);self.assertEqual(r['errors']['base'],'invalid_device');self.assertEqual(f._draft,original)
  async def test_custom_device_commits_to_list_only(self):
   f=await self.manager();r=await f.async_step_add(dict(slot='3',name='卧室',kind='custom'))
@@ -368,7 +368,7 @@ class DeviceManagerTests(HandlerTests):
   current=dict(name='home',custom_3=mapping,device_6='light.lamp');f=await self.manager(current)
   r=await f.async_step_slot_3();self.assertIn('edit_device',r['menu_options']);self.assertIn('configure',r['menu_options'])
   await f.async_step_identity(dict(slot='2',name='书房空调'))
-  saved=(await f.async_step_finish())['data'];self.assertNotIn('custom_3',saved);self.assertEqual(saved['custom_2'],mapping);self.assertEqual(saved['alias_2'],'书房空调');self.assertEqual(saved['device_6'],'light.lamp')
+  saved=(await f.async_step_finish())['data'];self.assertNotIn('custom_3',saved);self.assertEqual(saved['custom_2'],dict(mapping,name='书房空调'));self.assertEqual(saved['alias_2'],'书房空调');self.assertEqual(saved['device_6'],'light.lamp')
   self.assertIn('custom_3',current);self.assertNotIn('custom_2',current)
  async def test_cannot_move_to_occupied_key(self):
   f=await self.manager(dict(name='home',device_3='climate.ac',device_6='light.lamp'))
@@ -385,7 +385,7 @@ class DeviceManagerTests(HandlerTests):
   r=await f.async_step_add();self.assertEqual(r['step_id'],'devices')
  async def test_replace_source_after_move_cleans_old_key(self):
   f=await self.manager(dict(name='home',device_3='climate.ac',alias_3='旧名'))
-  await f.async_step_slot_3();r=await f.async_step_edit_device(dict(slot='2',kind='standard',entity='light.lamp'))
+  await f.async_step_slot_3();r=await f.async_step_edit_device(dict(slot='2',name='测试设备',kind='standard',entity='light.lamp'))
   self.assertEqual(r['type'],'menu');self.assertNotIn('device_3',f._draft);self.assertNotIn('alias_3',f._draft);self.assertEqual(f._draft['device_2'],'light.lamp')
  async def test_legacy_mapping_edit_preserves_other_slots(self):
   mapping=dict(kind='climate',name='IR',temperature_up='button.up',temperature_down='button.down')
@@ -395,7 +395,7 @@ class DeviceManagerTests(HandlerTests):
   self.assertEqual(r['type'],'menu');self.assertEqual(f._draft['custom_3']['name'],'IR2');self.assertEqual(f._draft['device_6'],'light.lamp')
  async def test_initial_draft_cancellation_never_mutates_entry(self):
   current=dict(name='home',device_3='climate.ac');f=await self.manager(current)
-  await f.async_step_add(dict(slot='6',kind='standard',entity='light.lamp'))
+  await f.async_step_add(dict(slot='6',name='测试设备',kind='standard',entity='light.lamp'))
   self.assertEqual(f.config_entry.data,current);self.assertNotIn('device_6',current)
  async def test_legacy_name_and_devices_preserved(self):
   f=await self.manager(dict(name='home',device_3='climate.ac'))
@@ -701,7 +701,7 @@ for _name,_method in list(globals().items()):
 
 async def test_icon_move_save(self):
  f=await self.manager({'name':'Test','device_1':'climate.ac','icon_1':'fan'})
- await f.async_step_slot_1();await f.async_step_edit_device(dict(slot='3',kind='standard',entity='climate.ac',icon='socket'))
+ await f.async_step_slot_1();await f.async_step_edit_device(dict(slot='3',name='测试设备',kind='standard',entity='climate.ac',icon='socket'))
  data=(await f.async_step_finish())['data'];self.assertEqual(data['icon_3'],'socket');self.assertNotIn('icon_1',data)
 async def test_icon_invalid_and_default(self):
  self.entry.data['icon_1']='bad-value';data=integration.panel_payload(self.hass,self.entry,self.user);self.assertEqual(data['slots'][0]['icon'],'default');self.assertEqual(data['slots'][1]['icon'],'default')

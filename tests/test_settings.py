@@ -58,7 +58,7 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_empty_command_cannot_save_or_send(self):
         manager = await self.manager()
-        page = await manager.async_step_add(dict(slot="3", kind="combined", icon="light"))
+        page = await manager.async_step_add(dict(slot="3", name="灯", kind="combined", icon="light"))
         page = await manager.async_step_mapping(page["data_schema"](dict(name="灯", power_on="remote.ir", _save_stay=True)))
         self.assertEqual(page["errors"]["base"], "invalid_command")
         self.hass.config_entries.async_update_entry.assert_not_called()
