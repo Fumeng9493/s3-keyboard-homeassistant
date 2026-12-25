@@ -31,10 +31,18 @@ for(const step_id of ["add","edit_device"]){
  assert.equal(field('icon').options.length,12);
  for(const label of icons){
   change('icon',label);assert.deepEqual([...field('kind').options].map(o=>o.textContent),["标准"+label,"组合"+label]);
-  change('kind','combined');assert.equal(field('entity').parentElement.hidden,true);check(true);assert(!('entity' in sent));
+  change('kind','combined');assert.equal(field('entity').parentElement.hidden,true);check(step_id==="add");assert(!sent._next);assert(!('entity' in sent));
   change('kind','standard');assert.equal(field('entity').parentElement.hidden,false);field('entity').value='ac';check(step_id==="add");assert.equal(sent.entity,'climate.ac');
   assert.equal(!!sent._next,step_id==="add");assert(!sent._editor);assert(!root.querySelector(".tags"));
  }
+}
+{
+ const originalConfirm=w.confirm;
+ panel.flow={type:"form",step_id:"edit_device",description_placeholders:{original_entity:"climate.old"},data_schema:inputs};
+ panel.render();change("name","卧室空调");field("entity").value="ac";
+ w.confirm=()=>false;assert.equal(submit(),null);
+ w.confirm=()=>true;check(false);assert(!sent._next);assert.equal(sent.entity,"climate.ac");
+ w.confirm=originalConfirm;
 }
 for(const [step_id,index,next] of [["custom",0,true],["control",1,true],["control",2,false],["feature",1,true],["feature",2,false],["mapping",1,false]]){
  panel.flow={type:"form",step_id,description_placeholders:{index:String(index),count:"2"},data_schema:[make("mode",["buttons","entity"])]};panel.render();check(next);

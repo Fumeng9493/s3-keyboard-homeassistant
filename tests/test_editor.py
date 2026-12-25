@@ -591,6 +591,46 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                 await self.turn(3, last["key"])
                 self.assertEqual(self.hass.services.async_call.call_args.args[0:2], ("button", "press"))
 
+                before = copy.deepcopy(self.entry.options["custom_3"])
+                manager = await self.manager()
+                await manager.async_step_slot_3()
+                page = await manager.async_step_edit_device()
+                form = dict(slot="3", name="改名", kind="combined", icon=icon, _save_stay=True)
+                result = await manager.async_step_edit_device(page["data_schema"](form))
+                self.commit(result)
+                self.assertEqual(result["step_id"], "edit_device")
+                self.assertEqual(self.entry.options["custom_3"], dict(before, name="改名"))
+                self.assertEqual((await self.slot(3))["controls"], slot["controls"])
+
+    async def test_change_standard_source_saves_and_stays_without_reenabling_controls(self):
+        manager = await self.manager()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_edit_device()
+        for name in ("开关", "新开关"):
+            form = dict(slot="2", name=name, icon="switch", kind="standard", entity="switch.power", _save_stay=True)
+            page = await manager.async_step_edit_device(page["data_schema"](form))
+            self.commit(page)
+            self.assertEqual(page["step_id"], "edit_device")
+            self.assertEqual(page["description_placeholders"]["original_entity"], "switch.power")
+            self.assertEqual(self.entry.options["alias_2"], name)
+            self.assertEqual((await self.slot(2))["controls"], [])
+
+    async def test_edit_new_combined_type_requires_controls_before_replacing_source(self):
+        for icon in ("climate", "tv"):
+            manager = await self.manager()
+            await manager.async_step_slot_2()
+            page = await manager.async_step_edit_device()
+            form = dict(slot="2", name="新设备", icon=icon, kind="combined", _save_stay=True)
+            page = await manager.async_step_edit_device(page["data_schema"](form))
+            self.assertEqual(page["step_id"], "mapping" if icon=="climate" else "custom")
+            self.assertFalse(page.get("saved"))
+            self.assertEqual(manager._draft["device_2"], "light.lamp")
+            self.hass.config_entries.async_update_entry.assert_not_called()
+            handler = manager.async_step_mapping if icon=="climate" else manager.async_step_custom
+            back = await handler(dict(_nav="back"))
+            self.assertEqual(back["step_id"], "edit_device")
+            self.assertEqual(manager._draft["device_2"], "light.lamp")
+
     async def test_keyboard_profile_move_extra_compact_response_and_delete(self):
         serial = "demo-keyboard"
         panel = self.hass.data["c5_keyboard"]["entries"]["panel1"]

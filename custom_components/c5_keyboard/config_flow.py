@@ -323,12 +323,14 @@ class DeviceManager(NavigationMixin):
                         return await self.async_step_standard()
                     # An already open panel from before the split can still submit its tags.
                     if '_editor' in user_input:self._apply_standard(user_input['_editor'])
+                    elif step=='edit_device' and entity!=current_entity and self._save_stay_requested:
+                        # Replacing a source directly must not re-enable all default controls.
+                        self._apply_standard(dict(base=[],items=[],names={},order=[]))
                     return await self._mapping_done()
                 if existing.get('kind')==kind and self._draft.get('remote_'+str(origin)):
                     self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                 if getattr(self,'_save_stay_requested',False) and existing.get('kind')==kind:
                     self._values['custom_'+str(slot)]=dict(deepcopy(existing),name=name)
-                    if self._draft.get('remote_'+str(origin)):self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                     return await self._mapping_done()
                 self._current={'custom_'+str(slot):deepcopy(existing) if existing.get('kind')==kind else {}}
                 self._todo=[(slot,kind)]

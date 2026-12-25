@@ -89,6 +89,9 @@ def navigable(method):
         self._save_stay_requested=stay
         if history and user_input is not None:history[-1]['inputs']=deepcopy(user_input)
         result=await method(self,user_input)
+        # A different composite type needs its own controls before it can replace the old device.
+        if stay and method.__name__=='async_step_edit_device' and result.get('step_id') in ('mapping','custom'):
+            return result
         # Commit complete edits without ending the flow or navigating away.
         # Incomplete multi-step creation requires an explicit Next action.
         if stay and previous and result.get('step_id') in ('devices','device') and not result.get('errors') and previous[-1]['result'].get('type')=='form':
@@ -104,7 +107,11 @@ def navigable(method):
                 self._selected_slot=slot;self._origin=slot
                 for frame in previous:
                     if '_selected_slot' in frame['state']:frame['state']['_selected_slot']=slot
-                    if frame['result'].get('step_id')=='add':frame['result']=dict(frame['result'],step_id='edit_device');frame['state']['_origin']=slot;frame['state']['_selected_slot']=slot
+                    if frame['result'].get('step_id') in ('add','edit_device'):
+                        info=dict(frame['result'].get('description_placeholders',{}))
+                        info['original_entity']=self._draft.get('device_'+str(slot),'')
+                        frame['result']=dict(frame['result'],step_id='edit_device',description_placeholders=info)
+                        frame['state']['_origin']=slot;frame['state']['_selected_slot']=slot
             self._nav_history=previous
             page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
             if slot and 'editor' in page.get('description_placeholders',{}):
