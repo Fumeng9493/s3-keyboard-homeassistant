@@ -175,13 +175,13 @@ field("temperature_state").pick("sensor.extra");
 assert.equal(field('temperature_attribute').value,'');
 field("temperature_value").value="blah";trigger(field("temperature_value"),"input");assert.equal(submit(),null);
 panel.flow={type:"form",step_id:"control",description_placeholders:{attributes:props,index:"1",count:"1"},data_schema:[
- make("mode",["buttons","remote","entity","readonly"]),offer("remote",["remote"]),attr("up_command"),attr("down_command"),
- offer("up","button"),offer("entity",["light"]),offer("feedback",["remote","sensor"]),attr("feedback_attribute")
+ make("mode",["entity","single","buttons","readonly"]),attr("up_command"),attr("down_command"),
+ offer("up",["button","remote"]),offer("entity",["light"]),offer("feedback",["remote","sensor"]),attr("feedback_attribute")
 ]};panel.render();
-change("mode","remote");field('remote').pick("remote.ac");change('up_command','play');
+change("mode","single");field("up").pick("remote.ac");change('up_command','play');
 field('feedback').pick("remote.ac");change('feedback_attribute','ac.mode');
-assert.equal(submit().up_command,'play');assert.equal(sent.feedback_attribute,'ac.mode');assert(!('up' in sent));
-change("mode","entity");field("entity").pick("light.lamp");assert.equal(submit().entity,'light.lamp');assert(!('feedback' in sent));assert(!('remote' in sent));
+assert.equal(submit().up_command,'play');assert.equal(sent.feedback_attribute,'ac.mode');assert.equal(sent.up,'remote.ac');
+change("mode","entity");field("entity").pick("light.lamp");assert.equal(submit().entity,'light.lamp');assert(!('feedback' in sent));assert(!('up_command' in sent));
 change("mode","readonly");assert(!('entity' in submit()));assert.equal(sent.feedback,'remote.ac');
 panel.flow={type:"form",step_id:"remote",data_schema:[{name:"mode_choices",default:"cool,heat"},{name:"initial_mode",default:"cool"}]};
 panel.render();[...root.querySelectorAll('.choice-row button')].find(x=>x.textContent==='移除').click();assert.equal(field('initial_mode').value,"heat");
@@ -244,6 +244,8 @@ async function testTags(){
      assert.equal(root.querySelectorAll(".tag").length,1);
      assert.equal(root.querySelector("[data-key=label]").value,"");
      assert.equal(root.querySelector("[data-key=label]").maxLength,5);
+     assert.deepEqual(Array.from(root.querySelector("[data-key=mode]").options,o=>o.textContent),
+                      ["设备功能","单击控制","双向控制","仅显示状态"]);
      assert.equal(submit(),null);
      root.querySelector(".tag .danger").click();assert.equal(panel.editor.used,0);
      checkEmpty();
@@ -294,26 +296,38 @@ async function testTags(){
  assert(!root.querySelector('[data-key=remote]'));
  update(panel.editor.choose,"home");panel.editor.plus.click();
  assert.equal(tag("mode",2).value,"single");
- update(tag("mode",2),"command");
- tag("remote",2).pick("remote.tv");await tick();
- assert.equal(tag("mode",2).value,"command");
+ assert(!tag("up_command",2));assert(!tag("down",2));
+ tag("up",2).pick("remote.tv");await tick();
+ assert.equal(tag("mode",2).value,"single");
+ assert.equal(submit(),null);assert(root.textContent.includes("请填写单击遥控指令"));
+ update(tag("up_remote_device",2),"tv","input");
  update(tag("up_command",2),"HOME","input");
  root.querySelector(".check").click();
  assert(sent._preview&&!sent._save_stay);
  assert(sent._editor.items[2].single&&sent._editor.items[2].up_command==="HOME");
- assert.equal(sent._editor.items[2].remote,"remote.tv");
+ assert.equal(sent._editor.items[2].up,"remote.tv");
  assert(!sent._editor.primary&&!sent._editor.remote);
  const current=sent._editor;
  panel.flow.description_placeholders=info({data:{...current,primary:"media_player.tv",remote:"remote.old"}});
  panel.render();await tick();
- assert.equal(tag("remote",2).resolve(),"remote.tv");
+ assert.equal(tag("up",2).resolve(),"remote.tv");
  assert(!root.querySelector('[data-key=primary]'));
- assert.equal(root.querySelectorAll('[data-key=remote]').length,1);
+ assert.equal(tag("up_remote_device",2).value,"tv");
+ assert.equal(tag("up_command",2).value,"HOME");
  assert.equal(panel.editor.source,"");
  assert.equal(panel.editor.choose.value,"");
- update(tag("mode",2),"buttons");tag("up",2).pick("button.next");tag("down",2).pick("button.previous");
+ update(tag("mode",2),"buttons");tag("down",2).pick("button.previous");
+ const mixed=submit()._editor.items[2];
+ assert.equal(mixed.up,"remote.tv");assert.equal(mixed.up_command,"HOME");
+ assert.equal(mixed.down,"button.previous");assert(!mixed.down_command);
+ tag("down",2).pick("remote.tv");update(tag("down_command",2),"BACK","input");
+ update(tag("down_remote_device",2),"receiver","input");
+ const both=submit()._editor.items[2];
+ assert.equal(both.up_remote_device,"tv");assert.equal(both.down_remote_device,"receiver");
+ tag("up",2).pick("button.next");assert(!tag("up_command",2));assert(!tag("up_remote_device",2));
+ assert.equal(submit()._editor.items[2].down_command,"BACK");
  update(tag("mode",2),"single");
- const x=submit()._editor.items[2];assert(x.single&&x.up==="button.next"&&!x.down&&!x.up_command);
+ const x=submit()._editor.items[2];assert(x.single&&x.up==="button.next"&&!x.down&&!x.up_command&&!x.down_command&&!x.down_remote_device);
  panel.render();assert.equal(tag("mode",2).value,"single");
  for(const [kind,roles] of [["light",["power","brightness","color_temperature"]],["climate",["power","mode","fan","temperature"]]]){
    const cards=Object.fromEntries(roles.map(key=>[key,key]));
@@ -360,7 +374,7 @@ async function testTags(){
  assert.deepEqual([...interleaved.order],["mode","fan","temperature","x1","power","x2","x3","x4"]);
  panel.render();await tick();
  assert.equal(tag("label",3).value,"按键0");
- assert.equal(tag("mode",4).value,"native:power");
+ assert.equal(tag("mode",4).value,"entity");assert.equal(tag("binding",4).value,"power");
  assert(root.querySelector(".tag-add").disabled);
  root.querySelector(".danger").click();assert(!root.querySelector(".tag-add").disabled);
  features.push({key:"track",kind:"relative",label:"选集",supported:true});
@@ -371,7 +385,7 @@ async function testTags(){
  assert(!root.textContent.includes("标准功能"));
  panel.editor.plus.click();
  update(tag("label"),"卧室音量","input");
- update(tag("mode"),"native:volume");
+ update(tag("mode"),"entity");update(tag("binding"),"volume");
  assert.deepEqual([...submit()._editor.base],["volume"]);
  assert.equal(sent._editor.names.volume,"卧室音量");
  update(tag("mode"),"single");tag("up").pick("button.next");

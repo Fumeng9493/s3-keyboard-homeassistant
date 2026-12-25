@@ -75,9 +75,24 @@ def validate(config, *, key_prefix='c'):
                 for field in ('up',) if single else ('up','down'):
                     value=item.get(field)
                     if not value:continue
-                    if not entity_id(value,TRIGGERS):raise ValueError('action')
+                    if entity_id(value,['remote']):
+                        c[field+'_command']=command_name(item.get(field+'_command'))
+                        target=field+'_remote_device'
+                        if item.get(target):c[target]=command_name(item[target])
+                    elif not entity_id(value,TRIGGERS):raise ValueError('action')
                     c[field]=value
                 if not (c.get('up') or c.get('down')):raise ValueError('empty actions')
+                # Keep the original shared-remote representation when possible.
+                # The IR memory key includes the stored action fields.
+                sides=[side for side in ('up','down') if c.get(side)]
+                targets={(c[side],c.get(side+'_remote_device')) for side in sides}
+                if len(targets)==1 and c[sides[0]].startswith('remote.'):
+                    remote,target=targets.pop()
+                    c.update(mode='remote',remote=remote)
+                    if target:c['remote_device']=target
+                    for side in sides:
+                        del c[side]
+                        c.pop(side+'_remote_device',None)
             if mode=='readonly' and not c.get('feedback'):raise ValueError('empty feedback')
             for field,default in (('up_label','执行' if single else '增加'),('down_label','' if single else '减少')):
                 value=item.get(field,default)
@@ -86,6 +101,18 @@ def validate(config, *, key_prefix='c'):
         else:raise ValueError('mode')
         result.append(c)
     return dict(kind='custom',category=category,name=name.strip(),pulse_interval=interval,controls=result)
+
+def action_fields(item):
+    """Expose older shared remote bindings as independent directional actions."""
+    if item.get('mode')!='remote':return item
+    result=dict(item,mode='buttons')
+    remote=result.pop('remote','')
+    target=result.pop('remote_device','')
+    for side in ('up','down'):
+        if result.get(side+'_command'):
+            result[side]=remote
+            if target:result[side+'_remote_device']=target
+    return result
 
 def entities(config):return {c[k] for c in config.get('controls',[]) for k in ('entity','up','down','feedback','remote') if c.get(k)}
 def snapshot(hass,entity):
@@ -293,8 +320,12 @@ def plan(hass,config,key,body,pending=None):
         if not usable(snapshot(hass,c['remote'])):raise ValueError('remote unavailable')
         command=c.get('up_command' if delta>0 else 'down_command')
         return [send_command(c['remote'],command,c.get('remote_device'))]*abs(delta),None
-    entity=c.get('up' if delta>0 else 'down')
+    side='up' if delta>0 else 'down'
+    entity=c.get(side)
     if not entity or not usable(snapshot(hass,entity)):raise ValueError('direction unavailable')
+    if entity.startswith('remote.'):
+        request=send_command(entity,c.get(side+'_command'),c.get(side+'_remote_device'))
+        return [request]*abs(delta),None
     if c.get('single') and entity.partition('.')[0] in ('switch','input_boolean'):
         return [(entity.partition('.')[0],'toggle',{'entity_id':entity})],None
     return [trigger(entity,delta>0)]*abs(delta),None

@@ -72,8 +72,8 @@
           "label": "Control label (1–5 characters)",
           "mode": "Control mode",
           "entity": "Source entity",
-          "up": "Clockwise / increase action",
-          "down": "Counterclockwise / decrease action",
+          "up": "Click / clockwise action",
+          "down": "Counterclockwise action",
           "feedback": "Reported state entity (optional)",
           "up_label": "Clockwise hint",
           "down_label": "Counterclockwise hint",
@@ -81,10 +81,10 @@
           "_nav": "Page navigation",
           "feedback_attribute": "Feedback attribute",
           "role": "AC control role",
-          "remote": "Remote",
-          "remote_device": "Remote device name (optional)",
-          "up_command": "Clockwise command name",
-          "down_command": "Counterclockwise command name"
+          "up_command": "Click / clockwise command",
+          "down_command": "Counterclockwise command name",
+          "up_remote_device": "Click / clockwise remote target (optional)",
+          "down_remote_device": "Counterclockwise remote target (optional)"
         }
       },
       "feature": {
@@ -293,8 +293,8 @@
           "label": "Control label (1–5 characters)",
           "mode": "Control mode",
           "entity": "Source entity",
-          "up": "Clockwise / increase action",
-          "down": "Counterclockwise / decrease action",
+          "up": "Click / clockwise action",
+          "down": "Counterclockwise action",
           "feedback": "Reported state entity (optional)",
           "up_label": "Clockwise hint",
           "down_label": "Counterclockwise hint",
@@ -302,10 +302,10 @@
           "_nav": "Page navigation",
           "feedback_attribute": "Feedback attribute",
           "role": "AC control role",
-          "remote": "Remote",
-          "remote_device": "Remote device name (optional)",
-          "up_command": "Clockwise command name",
-          "down_command": "Counterclockwise command name"
+          "up_command": "Click / clockwise command",
+          "down_command": "Counterclockwise command name",
+          "up_remote_device": "Click / clockwise remote target (optional)",
+          "down_remote_device": "Counterclockwise remote target (optional)"
         }
       },
       "feature": {

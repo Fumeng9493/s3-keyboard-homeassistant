@@ -72,8 +72,8 @@
           "label": "此项显示名称（最多5字）",
           "mode": "操作方式",
           "entity": "功能来源实体",
-          "up": "顺时针动作 / 增加按钮",
-          "down": "逆时针动作 / 减少按钮",
+          "up": "单击 / 顺时针动作",
+          "down": "逆时针动作",
           "feedback": "状态反馈实体（可选）",
           "up_label": "顺时针提示",
           "down_label": "逆时针提示",
@@ -81,10 +81,10 @@
           "_nav": "页面导航",
           "feedback_attribute": "反馈属性",
           "role": "空调功能类型",
-          "remote": "遥控器",
-          "remote_device": "遥控目标名称（可选）",
-          "up_command": "顺时针指令名",
-          "down_command": "逆时针指令名"
+          "up_command": "单击 / 顺时针指令",
+          "down_command": "逆时针指令名",
+          "up_remote_device": "单击 / 顺时针遥控目标（可选）",
+          "down_remote_device": "逆时针遥控目标（可选）"
         }
       },
       "feature": {
@@ -293,8 +293,8 @@
           "label": "此项显示名称（最多5字）",
           "mode": "操作方式",
           "entity": "功能来源实体",
-          "up": "顺时针动作 / 增加按钮",
-          "down": "逆时针动作 / 减少按钮",
+          "up": "单击 / 顺时针动作",
+          "down": "逆时针动作",
           "feedback": "状态反馈实体（可选）",
           "up_label": "顺时针提示",
           "down_label": "逆时针提示",
@@ -302,10 +302,10 @@
           "_nav": "页面导航",
           "feedback_attribute": "反馈属性",
           "role": "空调功能类型",
-          "remote": "遥控器",
-          "remote_device": "遥控目标名称（可选）",
-          "up_command": "顺时针指令名",
-          "down_command": "逆时针指令名"
+          "up_command": "单击 / 顺时针指令",
+          "down_command": "逆时针指令名",
+          "up_remote_device": "单击 / 顺时针遥控目标（可选）",
+          "down_remote_device": "逆时针遥控目标（可选）"
         }
       },
       "feature": {

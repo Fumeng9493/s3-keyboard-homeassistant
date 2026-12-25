@@ -52,6 +52,66 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         form = page["data_schema"](dict(slot="3", icon=icon, kind="combined", name="客厅"))
         return manager, await manager.async_step_add(form)
 
+    async def test_mixed_remote_and_button_roundtrip_and_access(self):
+        manager, page = await self.add_combined()
+        row = dict(label="频道", mode="buttons", up="button.home", down="remote.tv",
+                   down_remote_device="screen", feedback="switch.power")
+        invalid = dict(_editor=dict(items=[row]), _save_stay=True)
+        page = await manager.async_step_custom(page["data_schema"](invalid))
+        self.assertEqual(page["errors"]["base"], "invalid_command")
+        self.hass.config_entries.async_update_entry.assert_not_called()
+        row.update(down_command="previous", up_command="obsolete", up_remote_device="obsolete")
+        self.commit(await manager.async_step_custom(page["data_schema"](invalid)))
+        reopened = await self.manager()
+        await reopened.async_step_slot_3()
+        saved, = editor_data(await reopened.async_step_configure())["items"]
+        self.assertNotIn("up_command", saved)
+        self.assertNotIn("up_remote_device", saved)
+        self.assertEqual(saved["down_remote_device"], "screen")
+        self.assertEqual(saved["feedback"], "switch.power")
+        await self.turn(3, "c1", 1)
+        self.assertEqual(self.hass.services.async_call.call_args.args,
+                         ("button", "press", {"entity_id":"button.home"}))
+        await self.turn(3, "c1", -1)
+        self.assertEqual(self.hass.services.async_call.call_args.args,
+                         ("remote","send_command",dict(entity_id="remote.tv",command="previous",device="screen")))
+        self.permissions.check_entity = lambda e,p: e!="remote.tv" or p!="control"
+        await self.turn(3, "c1", -1, 403)
+        self.assertEqual(self.hass.services.async_call.await_count, 2)
+
+    async def test_independent_remotes_on_standard_device(self):
+        self.states["remote.other"] = State("remote.other")
+        row = dict(label="投影", mode="buttons", up="remote.tv", up_command="up", up_remote_device="tv",
+                   down="remote.other", down_command="close", down_remote_device="shade")
+        self.commit(await self.edit_lamp(dict(base=[],items=[row])))
+        for direction, remote, target, cmd in [(1,"remote.tv","tv","up"),(-1,"remote.other","shade","close")]:
+            await self.turn(2, "x1", direction)
+            self.assertEqual(self.hass.services.async_call.call_args.args,
+                             ("remote","send_command",dict(entity_id=remote,device=target,command=cmd)))
+
+    async def test_saved_remote_tags_keep_actions_and_ir_memory_on_resave(self):
+        manager,page = await self.add_combined()
+        rows = [dict(mode="remote",remote="remote.tv",remote_device="tv",label="音量",
+                     up_command="louder",down_command="quieter"),
+                dict(mode="remote",remote="remote.tv",label="主页",single=True,up_command="home")]
+        self.commit(await manager.async_step_custom(page["data_schema"](
+            dict(_editor=dict(items=rows), _save_stay=True))))
+        old = copy.deepcopy(self.entry.options["custom_3"]["controls"])
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        data = editor_data(page)
+        dual,single = data["items"]
+        self.assertEqual((dual["up"],dual["down"]), ("remote.tv","remote.tv"))
+        self.assertEqual(dual["down_remote_device"],"tv")
+        self.assertTrue(single["single"])
+        self.assertNotIn("down",single)
+        self.commit(await manager.async_step_custom(page["data_schema"](dict(_editor=data,_save_stay=True))))
+        self.assertEqual(self.entry.options["custom_3"]["controls"],old)
+        await self.turn(3, "c2", 4)
+        self.hass.services.async_call.assert_awaited_once()
+        await self.turn(3, "c2", -1, 400)
+
     async def test_tv_preview_save_reopen_and_actual_commands(self):
         manager, page = await self.add_combined()
         self.assertEqual(page["step_id"], "custom")

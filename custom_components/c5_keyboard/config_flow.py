@@ -163,6 +163,7 @@ class MappingFlow:
                 user_input.pop('_preview',None)
                 editor.check_label(user_input.get('label'),saved_label)
                 c=dict(user_input,key='c'+str(index+1))
+                if c.get('mode')=='single':c.update(mode='buttons',single=True)
                 if c.get('mode')=='entity':
                     s=custom.snapshot(self.hass,c.get('entity'))
                     choices=[x for x in devices.public(s) if x.get('supported')] if s else []
@@ -171,15 +172,17 @@ class MappingFlow:
                 custom.validate(dict(self._custom,controls=self._custom['controls']+[c]))
                 return await self._append_control(c)
             except (KeyError,TypeError,ValueError) as exc:errors['base']=editor_error(exc)
-        current=user_input if user_input is not None else old[index] if index<len(old) else {}
+        current=user_input if user_input is not None else custom.action_fields(old[index]) if index<len(old) else {}
         icon=self._values.get('icon_'+str(i))
         fields={vol.Required('label',default=current['label'] if current.get('label') else vol.UNDEFINED):vol.All(str,vol.Length(min=1,max=max(editor.MAX_LABEL_LENGTH,len(saved_label)))),
-                vol.Required('mode',default=current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([{'value':'buttons','label':'按钮 / 脚本 / 场景'},{'value':'remote','label':'遥控器指令'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
+                vol.Required('mode',default='single' if current.get('single') else current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([
+                    {'value':'entity','label':'设备功能'},{'value':'single','label':'单击控制'},
+                    {'value':'buttons','label':'双向控制'},{'value':'readonly','label':'仅显示状态'}])}
         optional_entity(fields,'entity',devices.DOMAINS,current)
-        for key in ('up','down'):optional_entity(fields,key,custom.TRIGGERS,current)
-        optional_entity(fields,'remote',['remote'],current)
-        for key in ('remote_device','up_command','down_command'):
-            fields[vol.Optional(key,description={'suggested_value':current.get(key,'')})]=str
+        for side in ('up','down'):
+            optional_entity(fields,side,custom.TRIGGERS+['remote'],current)
+            for key in (side+'_command',side+'_remote_device'):
+                fields[vol.Optional(key,description={'suggested_value':current.get(key,'')})]=str
         optional_entity(fields,'feedback',devices.DOMAINS+['remote'],current)
         for key,default in (('up_label','增加'),('down_label','减少'),('unit','')):
             fields[vol.Optional(key,default=current.get(key,default))]=vol.All(str,vol.Length(max=8))

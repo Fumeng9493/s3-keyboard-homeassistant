@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'设备筛选随当前键盘和按键保存，基本设置、标签配置和反馈检查共用同一选择。主动选择「全部设备」也会记住。筛选仅限制候选项，已有标签的绑定不会自动更换。更换组合设备类型时先配置新标签，保存通过后才替换原设备。修复返回时带出旧标准实体和不同组合类型沿用旧指令的问题。更新后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'标签的操作方式合并为「设备功能」「单击控制」「双向控制」「仅显示状态」。选择遥控器后自动展开指令和可选目标。双向控制可分别绑定不同的按钮、脚本、场景、开关或遥控器。原有遥控标签可直接使用。升级后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

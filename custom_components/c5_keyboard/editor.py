@@ -38,7 +38,7 @@ def feature_list(hass, entity):
 def editor_state(config, aliases):
     result = deepcopy(config.get('editor', {}))
     result.pop('icon',None)
-    items = result['items'] = deepcopy(config.get('controls', []))
+    items = result['items'] = [custom.action_fields(deepcopy(c)) for c in config.get('controls', [])]
     for item in items:
         if aliases.get(item.get('key')):
             item['label'] = aliases[item['key']]
