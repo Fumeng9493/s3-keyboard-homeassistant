@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'方向按钮和遥控指令的字段改用中文。温度、风速、亮度、音量等按钮实体的加减后缀也以中文显示，支持按原名或中文搜索。已有实体绑定和遥控指令保持不变。升级后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'标准设备选好实体后，不添加标签也能保存。删除全部标签后会保留设备绑定，控制项保持为空，之后可随时添加。组合设备仍需至少一个标签。升级后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

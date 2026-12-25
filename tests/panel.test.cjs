@@ -209,11 +209,24 @@ async function testTags(){
      assert.equal(root.querySelectorAll(".tag,.function-picker,.base-list,.function-card,input[type=checkbox]").length,0);
      assert.equal(root.querySelectorAll(".tag-add").length,1);
      assert.equal(panel.editor.choose.value,"");assert.equal(panel.editor.used,0);
+     const checkEmpty=()=>{
+       const result=submit();
+       if(standard){
+         assert.deepEqual(JSON.parse(JSON.stringify(result._editor)),{base:[],names:{},order:[],items:[]});
+         assert(!root.textContent.includes("请至少添加一个标签"));
+       }else{
+         assert.equal(result,null);
+         assert(root.textContent.includes("请至少添加一个标签"));
+       }
+     };
+     checkEmpty();
      panel.editor.plus.click();
      assert.equal(root.querySelectorAll(".tag").length,1);
      assert.equal(root.querySelector("[data-key=label]").value,"");
      assert.equal(root.querySelector("[data-key=label]").maxLength,5);
+     assert.equal(submit(),null);
      root.querySelector(".tag .danger").click();assert.equal(panel.editor.used,0);
+     checkEmpty();
    }
  }
  console.log("PASS all 12 categories x standard/combined: empty tag list, one add action, no fixed function selectors");
@@ -333,7 +346,7 @@ async function testTags(){
  features.push({key:"track",kind:"relative",label:"选集",supported:true});
  panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv",data:{base:[],items:[]}})};
  panel.render();await tick();
- assert.equal(panel.editor.used,0);assert.equal(submit(),null);
+ assert.equal(panel.editor.used,0);assert.deepEqual([...submit()._editor.base],[]);
  assert.equal(root.querySelectorAll(".tag,.base-list,input[type=checkbox]").length,0);
  assert(!root.textContent.includes("标准功能"));
  panel.editor.plus.click();

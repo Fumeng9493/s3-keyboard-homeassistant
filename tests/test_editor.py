@@ -211,20 +211,40 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         back = await manager.async_step_standard(page["data_schema"](dict(_nav="back")))
         self.assertEqual(back["step_id"], "device")
 
-    async def test_standard_add_requires_explicit_selection(self):
+    async def test_standard_add_empty_then_add_tag(self):
         manager = await self.manager()
         page = await manager.async_step_add()
         form = dict(slot="3", kind="standard", icon="switch", entity="switch.power", _next=True)
         page = await manager.async_step_add(page["data_schema"](form))
         self.assertEqual(editor_data(page), dict(base=[], items=[]))
-        for data in (dict(items=[]), dict(base=[], items=[])):
-            page = await manager.async_step_standard(page["data_schema"](dict(_editor=data, _save_stay=True)))
-            self.assertEqual(page["errors"]["base"], "missing_tag")
-            self.hass.config_entries.async_update_entry.assert_not_called()
+        empty = dict(base=[], items=[], names={}, order=[])
+        page = await manager.async_step_standard(page["data_schema"](dict(_editor=empty, _save_stay=True)))
+        self.commit(page)
+        self.assertEqual(self.entry.options["device_3"], "switch.power")
+        self.assertTrue((await self.slot(3))["configured"])
+        self.assertEqual((await self.slot(3))["controls"], [])
+        manager = await self.manager()
+        menu = await manager.async_step_slot_3()
+        self.assertEqual(json.loads(menu["description_placeholders"]["preview"]), [])
+        page = await manager.async_step_configure()
+        self.assertEqual(editor_data(page), dict(base=[], items=[], order=[]))
+        self.assertEqual(json.loads(page["description_placeholders"]["editor"])["aliases"], {})
         data = dict(base=["power"], items=[])
         self.commit(await manager.async_step_standard(page["data_schema"](dict(_editor=data, _save_stay=True))))
-        self.assertEqual(self.entry.options["extra_3"]["editor"]["base"], ["power"])
-        self.assertEqual(self.entry.options["device_3"], "switch.power")
+        self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], ["power"])
+
+    async def test_standard_remove_all_tags_does_not_restore_defaults(self):
+        self.commit(await self.edit_lamp(dict(base=["power"], names={"power":"总开关"},
+                                             order=["power","x1"], items=[action("场景")])))
+        self.commit(await self.edit_lamp(dict(base=[], items=[], names={}, order=[])))
+        self.assertEqual(self.entry.options["labels_2"], {})
+        self.assertEqual((await self.slot(2))["controls"], [])
+        await self.turn(2, "power", status=400)
+        await self.turn(2, "x1", status=400)
+        self.hass.services.async_call.assert_not_called()
+        self.commit(await self.edit_lamp(dict(base=[], items=[])))
+        self.assertEqual(self.entry.options["extra_2"]["editor"]["base"], [])
+        self.assertEqual((await self.slot(2))["controls"], [])
 
     async def test_tag_label_limit_and_legacy_names(self):
         data = dict(base=["power"], order=["power", "x1"], names={"power":"客厅总开关"},

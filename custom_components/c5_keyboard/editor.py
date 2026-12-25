@@ -115,9 +115,12 @@ def build(hass, data, name, category, interval, *, kind='custom', entity='', pre
     legacy = legacy_labels(previous or {},aliases)
     settings = tag_layout(data,legacy) if extra and ('order' in data or 'names' in data) else {}
     if not items:
-        if data.get('base')==[]:raise ValueError('missing_tag')
-        if not extra:raise ValueError('missing_tag')
-        if not settings and (kind!='standard' or not data.get('base')):return None
+        if kind=='standard':
+            # Only legacy submissions omit base. An explicit [] must stay empty.
+            if 'base' not in data:return None
+        else:
+            if not extra or data.get('base')==[]:raise ValueError('missing_tag')
+            if not settings:return None
     if kind=='standard':
         available = {f['key'] for f in feature_list(hass,entity)}
         known = available | set((previous or {}).get('editor',{}).get('base',[]))
