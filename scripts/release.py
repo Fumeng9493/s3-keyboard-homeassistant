@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'添加设备和修改设备基本设置时，设备显示名称为必填项，不能只填空格，最多 32 个字符。后续控制项配置沿用该名称，不再重复填写。原有配置保持不变。标准设备可不添加标签，组合设备仍需至少一个标签。升级后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'设备名称字段只显示「设备显示名称」，仍需填写，不能只填空格。更新后请重启 Home Assistant 并刷新侧栏页面，无需更新固件或上位机。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

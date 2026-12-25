@@ -16,8 +16,10 @@ const icons="空调 灯光 音箱 窗帘 风扇 智能开关 插座 电视 门�
 const inputs=[{name:"name"},make("icon",icons),make("kind",["standard","combined"]),{name:"entity",selector:{entity:{domain:["climate"]}}}];
 const change=(k,v)=>{field(k).value=v;field(k).dispatchEvent(new w.Event("change"))};
 const check=next=>{assert.equal(root.querySelectorAll("form button.save").length,1);assert.equal(root.querySelector("button.save").textContent,next?"下一步配置":"保存设置");assert.equal(submit()._save_stay,!next)};
+panel.words=JSON.parse(fs.readFileSync(dir+"/frontend/strings.json","utf8"));
 for(const step_id of ["add","edit_device"]){
  panel.flow={type:"form",step_id,data_schema:inputs};panel.render();
+ assert.equal(field("name").parentElement.querySelector("label").textContent,"设备显示名称");
  assert(field("name").required);assert.equal(field("name").maxLength,32);
  for(const kind of ["standard","combined"]){
    change("kind",kind);field("entity").value="ac";

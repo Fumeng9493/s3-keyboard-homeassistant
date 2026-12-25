@@ -111,7 +111,7 @@
         "title": "Add one device",
         "data": {
           "slot": "Assigned key",
-          "name": "Display name (required)",
+          "name": "Display name",
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
@@ -128,7 +128,7 @@
         "title": "设备基本设置",
         "data": {
           "slot": "Assigned key",
-          "name": "Display name (required)",
+          "name": "Display name",
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
@@ -139,7 +139,7 @@
         "title": "Name and assigned key",
         "data": {
           "slot": "Assigned key",
-          "name": "Display name (required)",
+          "name": "Display name",
           "_nav": "Page navigation"
         }
       },
@@ -332,7 +332,7 @@
         "title": "Add one device",
         "data": {
           "slot": "Assigned key",
-          "name": "Display name (required)",
+          "name": "Display name",
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
@@ -349,7 +349,7 @@
         "title": "设备基本设置",
         "data": {
           "slot": "Assigned key",
-          "name": "Display name (required)",
+          "name": "Display name",
           "kind": "Configuration method",
           "entity": "标准实体",
           "_nav": "Page navigation",
@@ -360,7 +360,7 @@
         "title": "Name and assigned key",
         "data": {
           "slot": "Assigned key",
-          "name": "Display name (required)",
+          "name": "Display name",
           "_nav": "Page navigation"
         }
       },
