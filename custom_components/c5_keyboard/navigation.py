@@ -21,7 +21,9 @@ class NavigationSchema(vol.Schema):
     def __call__(self,data):
         if isinstance(data,dict) and data.get('_nav') in ('back','devices'):return {'_nav':data['_nav']}
         values=dict(data);values.pop('_nav',None);stay=values.pop('_save_stay',False)
+        preview=values.pop('_preview',False)
         result=self.forward(values)
+        if preview is True and 'state_entity' in self.forward.schema:result['_preview']=True
         if stay:result['_save_stay']=True
         return result
 
@@ -31,7 +33,7 @@ class NavigationMixin:
     def _nav_record(self,result):
         if not getattr(self,'_manager',False):return result
         history=getattr(self,'_nav_history',[])
-        identity=(result.get('step_id'),tuple(sorted((result.get('description_placeholders') or {}).items())))
+        identity=(result.get('step_id'),tuple(sorted((k,v) for k,v in (result.get('description_placeholders') or {}).items() if k!='preview')))
         frame=dict(result=result,state=self._nav_state(),identity=identity,inputs={})
         if result.get('step_id')=='devices':history=[frame]
         elif result.get('step_id')=='device':
@@ -88,6 +90,9 @@ def navigable(method):
             if step=='remove' and self._selected_slot not in self._slots():previous=previous[:1]+previous[-1:]
             self._nav_history=previous
             page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
+            if 'preview' in page.get('description_placeholders',{}):
+                page['description_placeholders']=dict(page['description_placeholders'])
+                page['description_placeholders'].pop('preview')
             schema=page['data_schema'];page['data_schema']=NavigationSchema(schema.forward,user_input,clear_missing=True)
             previous[-1]['result']=page;previous[-1]['inputs']=deepcopy(user_input);previous[-1]['clear_missing']=True
             return page

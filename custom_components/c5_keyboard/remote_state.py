@@ -1,6 +1,7 @@
 """Persistent IR remote settings, explicitly separate from device feedback."""
 from copy import deepcopy
 import hashlib,json,math
+from .composite import power_value
 
 ROLES=('auto','power','mode','fan','temperature')
 DEFAULTS=dict(enabled=True,temperature_min=16,temperature_max=30,temperature_step=1,
@@ -53,9 +54,21 @@ def identity(values,slot,mapping,control,config):
     raw=dict(source=source,option=role_for(mapping,control) or control['key'],profile={k:v for k,v in config.items() if not k.startswith('initial_')})
     return hashlib.sha256(json.dumps(raw,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
-def expects_temperature(mapping,role):
-    return role=='temperature' and mapping and mapping.get('kind')=='climate' and any(
-        mapping.get(field) for field in ('temperature_state','state_entity','temperature_value'))
+def uses_feedback(mapping,control,role):
+    """Only blind directional actions may use a stored estimate as a fallback."""
+    if not mapping or not role:
+        return True
+    if mapping.get('kind')=='custom':
+        item=next((x for x in mapping.get('controls',[]) if x['key']==control['key']),{})
+        return item.get('mode') not in ('buttons','remote') or bool(item.get('feedback'))
+    if role=='power':
+        if mapping.get('power_on')==mapping.get('power_off') and str(mapping.get('power_on')).startswith(('switch.','input_boolean.')):
+            return True
+        directional=mapping.get('power_on') or mapping.get('power_off')
+    else:
+        directional=mapping.get(role+'_up') or mapping.get(role+'_down')
+    return not directional or any(mapping.get(k) for k in (
+        'state_entity',role+'_state',role+'_attribute',role+'_select',role+'_value'))
 
 class RemoteState:
     def __init__(self,store,data=None):
@@ -76,25 +89,25 @@ class RemoteState:
     def decorate(self,values,slot,mapping,kind,control):
         role=role_for(mapping,control);control['role']=role
         config=settings(values,slot,kind);enabled=config['enabled'] and bool(role)
-        key=identity(values,slot,mapping,control,config)
         reported=control.get('value');pending=control.get('pending',False)
-        if role=='power' and isinstance(reported,str) and reported.lower() in ('on','off','true','false','1','0'):
-            reported=reported.lower() in ('on','true','1');control['value']=reported
+        if role=='power' and reported is not None:
+            normalized=power_value(reported)
+            if normalized is not None:
+                reported=normalized;control['value']=normalized
         if role=='temperature' and not control.get('unit'):control['unit']='°C'
-        if role=='power':control['kind']='toggle'
+        if role=='power' and control.get('kind')!='readonly':control['kind']='toggle'
         if enabled and role=='temperature':
             for field,setting in [('minimum','temperature_min'),('maximum','temperature_max'),('step','temperature_step')]:
                 if not finite(control.get(field)):control[field]=config[setting]
-        if expects_temperature(mapping,role) and reported is None:
+        if reported is None and uses_feedback(mapping,control,role):
             control.update(display_value=None,state_source='unknown',pending=False)
             control.pop('requested_value',None)
             return
-        if enabled and reported is not None and not pending:self.remember(key,reported)
         if pending:
             control.update(display_value=control.get('requested_value'),state_source='requested');return
         if reported is not None:
             control.update(display_value=reported,state_source='reported');return
-        current=self.data.get(key)
+        current=self.data.get(identity(values,slot,mapping,control,config))
         if enabled and current is None:
             current=config.get('initial_'+role)
             if role=='power':current=None if current=='unknown' else current=='on'
@@ -109,10 +122,11 @@ class RemoteState:
         if not mapping or not config['enabled'] or not role:return body,None
         if mapping.get('kind')=='custom':
             item=next((c for c in mapping['controls'] if c['key']==control['key']),{})
-            relative=item.get('mode')=='buttons'
+            relative=item.get('mode') in ('buttons','remote')
         else:relative=role=='power' or not (mapping.get(role+'_select') or mapping.get(role+'_value'))
         if not relative:return body,None
-        if expects_temperature(mapping,role) and control.get('value') is None:
+        feedback=uses_feedback(mapping,control,role)
+        if feedback and control.get('value') is None:
             # Uncalibrated buttons can still send deltas without seeding a fictitious setpoint.
             return body,None
         delta=body.get('delta')
@@ -123,24 +137,32 @@ class RemoteState:
             target=body.get('value') if 'value' in body else delta>0
             if type(target) is not bool:raise ValueError('power')
         elif role=='temperature':
-            current=current if finite(current) else config['initial_temperature']
-            step=config['temperature_step'];low,high=config['temperature_min'],config['temperature_max']
-            target=round(max(low,min(high,current+delta*step)),4)
-            effective=round((target-current)/step)
-            # Only whole physical button presses can be sent.
+            if not finite(current):return body,None
+            step=control.get('step',config['temperature_step'])
+            low=control.get('minimum',config['temperature_min'])
+            high=control.get('maximum',config['temperature_max'])
+            if not all(finite(x) for x in (low,high,step)) or not low<=current<=high or step<=0:
+                # Never reverse a physical button press to clamp an out-of-range reading.
+                return body,None
+            config=dict(config,temperature_step=step)
+            limit=math.floor(((high-current) if delta>0 else (current-low))/step+1e-8)
+            effective=min(limit,delta) if delta>0 else max(-limit,delta)
             target=round(current+effective*step,4)
         else:
             options=choices(config[role+'_choices'])
             aliases={'制冷':'cool','制热':'heat','除湿':'dry','送风':'fan_only','自动':'auto','低速':'low','低风':'low','中速':'medium','中风':'medium','高速':'high','高风':'high'}
             candidate=aliases.get(current,current) if isinstance(current,str) else f'{current:g}' if finite(current) else current
-            if candidate in options:current=candidate
+            if current not in options and candidate in options:current=candidate
+            if current not in options and control.get('value') is not None:return body,None
             start=options.index(current) if current in options else options.index(config['initial_'+role])
             target=options[(start+delta)%len(options)]
         changed=dict(body)
         if delta is not None:changed['delta']=effective
-        return changed,dict(key=identity(values,slot,mapping,control,config),role=role,current=current,target=target,delta=effective,config=config)
+        # A pending target must not be persisted as a confirmed appliance value.
+        key=None if feedback else identity(values,slot,mapping,control,config)
+        return changed,dict(key=key,role=role,current=current,target=target,delta=effective,config=config)
     def commit(self,prediction,completed,total):
-        if not prediction:return
+        if not prediction or prediction['key'] is None:return
         value=prediction['target'];role=prediction['role']
         if completed<total:
             sign=1 if prediction['delta']>0 else -1

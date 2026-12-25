@@ -18,8 +18,8 @@
           "fan_select": "风速选择实体",
           "fan_up": "风速增加按钮",
           "fan_down": "风速减小按钮",
-          "temperature_value": "目标温度设置实体（number）",
-          "temperature_state": "目标温度反馈（设定温度）",
+          "temperature_value": "Setpoint (number or option)",
+          "temperature_state": "Setpoint feedback",
           "temperature_up": "温度＋按钮",
           "temperature_down": "温度－按钮",
           "brightness_value": "亮度数值实体",
@@ -30,9 +30,30 @@
           "color_temperature_down": "色温减小按钮",
           "pulse_interval": "连续按钮间隔（0–0.5 秒）",
           "_nav": "Page navigation",
-          "state_entity": "Complete climate state source (optional)",
+          "state_entity": "Device state source",
           "mode_state": "Mode feedback entity",
-          "fan_state": "Fan feedback entity"
+          "fan_state": "Fan feedback entity",
+          "brightness_state": "Brightness feedback",
+          "color_temperature_state": "Color temperature feedback",
+          "remote_device": "Remote device name (optional)",
+          "temperature_attribute": "Setpoint attribute",
+          "temperature_up_command": "Setpoint up command name",
+          "temperature_down_command": "Setpoint down command name",
+          "power_attribute": "Power attribute",
+          "power_on_command": "Power on command name",
+          "power_off_command": "Power off command name",
+          "fan_attribute": "Fan speed attribute",
+          "fan_up_command": "Fan speed up command name",
+          "fan_down_command": "Fan speed down command name",
+          "mode_attribute": "Mode attribute",
+          "mode_up_command": "Mode up command name",
+          "mode_down_command": "Mode down command name",
+          "brightness_attribute": "Brightness attribute",
+          "brightness_up_command": "Brightness up command name",
+          "brightness_down_command": "Brightness down command name",
+          "color_temperature_attribute": "Color temperature attribute",
+          "color_temperature_up_command": "Color temperature up command name",
+          "color_temperature_down_command": "Color temperature down command name"
         }
       },
       "custom": {
@@ -59,7 +80,11 @@
           "unit": "Display unit",
           "_nav": "Page navigation",
           "feedback_attribute": "Feedback attribute",
-          "role": "AC control role"
+          "role": "AC control role",
+          "remote": "Remote",
+          "remote_device": "Remote device name (optional)",
+          "up_command": "Clockwise command name",
+          "down_command": "Counterclockwise command name"
         }
       },
       "feature": {
@@ -123,7 +148,7 @@
       "remote": {
         "title": "Remote settings and calibration",
         "data": {
-          "enabled": "记住遥控设定",
+          "enabled": "Use remote memory for controls without feedback",
           "initial_power": "校准开关设定",
           "temperature_min": "最低温度",
           "temperature_max": "最高温度",
@@ -149,10 +174,13 @@
     },
     "error": {
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
-      "invalid_mapping": "请检查名称和实体。按钮至少选一个方向；只显示项需要反馈；标准实体需要可用功能。",
+      "invalid_mapping": "Check entities, feedback attributes and directions. Remotes need a command name.",
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
       "invalid_remote": "Invalid temperature range, step or choices.",
-      "configuration_incomplete": "请继续配置剩余控制项。"
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "Select a matching feedback source and attribute.",
+      "invalid_command": "Enter a valid remote command name.",
+      "missing_action": "Configure at least one action."
     },
     "abort": {
       "single_instance_allowed": "DialtaroKeyX1 is already configured."
@@ -197,8 +225,8 @@
           "fan_select": "风速选择实体",
           "fan_up": "风速增加按钮",
           "fan_down": "风速减小按钮",
-          "temperature_value": "目标温度设置实体（number）",
-          "temperature_state": "目标温度反馈（设定温度）",
+          "temperature_value": "Setpoint (number or option)",
+          "temperature_state": "Setpoint feedback",
           "temperature_up": "温度＋按钮",
           "temperature_down": "温度－按钮",
           "brightness_value": "亮度数值实体",
@@ -209,9 +237,30 @@
           "color_temperature_down": "色温减小按钮",
           "pulse_interval": "连续按钮间隔（0–0.5 秒）",
           "_nav": "Page navigation",
-          "state_entity": "Complete climate state source (optional)",
+          "state_entity": "Device state source",
           "mode_state": "Mode feedback entity",
-          "fan_state": "Fan feedback entity"
+          "fan_state": "Fan feedback entity",
+          "brightness_state": "Brightness feedback",
+          "color_temperature_state": "Color temperature feedback",
+          "remote_device": "Remote device name (optional)",
+          "temperature_attribute": "Setpoint attribute",
+          "temperature_up_command": "Setpoint up command name",
+          "temperature_down_command": "Setpoint down command name",
+          "power_attribute": "Power attribute",
+          "power_on_command": "Power on command name",
+          "power_off_command": "Power off command name",
+          "fan_attribute": "Fan speed attribute",
+          "fan_up_command": "Fan speed up command name",
+          "fan_down_command": "Fan speed down command name",
+          "mode_attribute": "Mode attribute",
+          "mode_up_command": "Mode up command name",
+          "mode_down_command": "Mode down command name",
+          "brightness_attribute": "Brightness attribute",
+          "brightness_up_command": "Brightness up command name",
+          "brightness_down_command": "Brightness down command name",
+          "color_temperature_attribute": "Color temperature attribute",
+          "color_temperature_up_command": "Color temperature up command name",
+          "color_temperature_down_command": "Color temperature down command name"
         }
       },
       "custom": {
@@ -238,7 +287,11 @@
           "unit": "Display unit",
           "_nav": "Page navigation",
           "feedback_attribute": "Feedback attribute",
-          "role": "AC control role"
+          "role": "AC control role",
+          "remote": "Remote",
+          "remote_device": "Remote device name (optional)",
+          "up_command": "Clockwise command name",
+          "down_command": "Counterclockwise command name"
         }
       },
       "feature": {
@@ -302,7 +355,7 @@
       "remote": {
         "title": "Remote settings and calibration",
         "data": {
-          "enabled": "记住遥控设定",
+          "enabled": "Use remote memory for controls without feedback",
           "initial_power": "校准开关设定",
           "temperature_min": "最低温度",
           "temperature_max": "最高温度",
@@ -328,10 +381,13 @@
     },
     "error": {
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
-      "invalid_mapping": "请检查名称和实体。按钮至少选一个方向；只显示项需要反馈；标准实体需要可用功能。",
+      "invalid_mapping": "Check entities, feedback attributes and directions. Remotes need a command name.",
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
       "invalid_remote": "Invalid temperature range, step or choices.",
-      "configuration_incomplete": "请继续配置剩余控制项。"
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "Select a matching feedback source and attribute.",
+      "invalid_command": "Enter a valid remote command name.",
+      "missing_action": "Configure at least one action."
     },
     "abort": {
       "inactive_entry": "Open the first enabled DialtaroKeyX1 entry."

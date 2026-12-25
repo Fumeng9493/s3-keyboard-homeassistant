@@ -1,5 +1,6 @@
 from __future__ import annotations
 from .icons import ICONS, normalized, CATEGORIES, inferred_icon
+import json
 import voluptuous as vol
 from copy import deepcopy
 from homeassistant import config_entries
@@ -7,8 +8,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from .profiles import layout, merge
 from .const import DOMAIN, MAX_DEVICES
-from .composite import FIELDS,validate_mapping
-from . import devices,custom
+from .composite import FIELDS, PROPERTIES, OTHER_PROPERTIES, validate_mapping
+from . import composite,devices,custom
 from . import remote_state,media_actions
 from .navigation import NavigationMixin,navigable
 
@@ -38,11 +39,37 @@ def validate(values):
 
 def mapping_schema(kind,current):
     fields={vol.Required('name',default=current.get('name','组合空调' if kind=='climate' else '组合灯')):str}
-    keys=['state_entity','power_on','power_off','power_state']+(['mode_select','mode_state','mode_up','mode_down','fan_select','fan_state','fan_up','fan_down','temperature_value','temperature_state','temperature_up','temperature_down'] if kind=='climate' else ['brightness_value','brightness_up','brightness_down','color_temperature_value','color_temperature_up','color_temperature_down'])
-    for key in keys:
-        fields[vol.Optional(key,description={'suggested_value':current.get(key)})]=selector.EntitySelector(selector.EntitySelectorConfig(domain=FIELDS[key]))
+    optional_entity(fields,'state_entity',[kind,'sensor','remote'],current)
+    roles=['power']+(['mode','fan','temperature'] if kind=='climate' else ['brightness','color_temperature'])
+    for role in roles:
+        if role!='power':
+            key=role+('_select' if role in ('mode','fan') else '_value')
+            optional_entity(fields,key,FIELDS[key],current)
+        key=role+'_state'
+        optional_entity(fields,key,[d for d in FIELDS[key] if d not in ('climate','light') or d==kind],current)
+        attr=role+'_attribute'
+        fields[vol.Optional(attr,description={'suggested_value':current.get(attr,'')})]=str
+        for suffix in (('_on','_off') if role=='power' else ('_up','_down')):
+            key=role+suffix
+            optional_entity(fields,key,FIELDS[key],current)
+            command=key+'_command'
+            fields[vol.Optional(command,description={'suggested_value':current.get(command,'')})]=str
+    fields[vol.Optional('remote_device',description={'suggested_value':current.get('remote_device','')})]=str
     fields[vol.Optional('pulse_interval',default=current.get('pulse_interval',.15))]=vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))
     return vol.Schema(fields)
+
+def attribute_keys():
+    return json.dumps(dict(PROPERTIES,feedback=sorted(OTHER_PROPERTIES)),ensure_ascii=False)
+
+
+def feedback_preview(hass, mapping):
+    # Options flows are admin-only. Read current HA state without sending actions
+    # or touching the keyboard's pending requests and stored remote estimates.
+    controls=composite.controls(hass,mapping,diagnostics=True)
+    return json.dumps([{key:c.get(key) for key in
+                        ('key','label','value','unit','source_entity','can_up','can_down')}
+                       for c in controls],ensure_ascii=False)
+
 
 class MappingFlow:
     async def begin(self,user_input,current):
@@ -54,15 +81,22 @@ class MappingFlow:
         if user_input is not None:
             i,kind=self._todo[0]
             try:
-                self._values['custom_'+str(i)]=validate_mapping(dict(user_input,kind=kind))
+                preview=user_input.pop('_preview',False)
+                mapping=validate_mapping(dict(user_input,kind=kind),preview=preview)
+                if preview:
+                    return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,user_input),
+                        errors={},description_placeholders={'slot':str(i),'kind':kind,'attributes':attribute_keys(),
+                        'preview':feedback_preview(self.hass,mapping)})
+                self._values['custom_'+str(i)]=mapping
                 self._values.pop('device_'+str(i),None);self._todo.pop(0)
-            except (ValueError,TypeError):errors['base']='invalid_mapping'
+            except (ValueError,TypeError) as exc:
+                errors['base']={'attribute':'invalid_feedback','remote command':'invalid_command','empty':'missing_action'}.get(str(exc),'invalid_mapping')
         if not self._todo:return await self._mapping_done()
         i,kind=self._todo[0]
         if kind=='custom':return await self.async_step_custom()
         current=user_input if user_input is not None else self._current.get('custom_'+str(i),{})
         if not current.get('name') and self._values.get('alias_'+str(i)):current=dict(current,name=self._values['alias_'+str(i)])
-        return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,current),errors=errors,description_placeholders={'slot':str(i),'kind':kind})
+        return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,current),errors=errors,description_placeholders={'slot':str(i),'kind':kind,'attributes':attribute_keys()})
 
     async def async_step_custom(self,user_input=None):
         i,_=self._todo[0];current=self._current.get('custom_'+str(i),{});errors={}
@@ -86,6 +120,7 @@ class MappingFlow:
         i,_=self._todo[0];index=len(self._custom['controls']);errors={}
         if user_input is not None:
             try:
+                user_input.pop('_preview',None)
                 c=dict(user_input,key='c'+str(index+1))
                 if c.get('mode')=='entity':
                     s=custom.snapshot(self.hass,c.get('entity'))
@@ -100,16 +135,19 @@ class MappingFlow:
         icon=self._values.get('icon_'+str(i))
         labels=PRESETS.get(icon,PRESETS['climate'])
         fields={vol.Required('label',default=current.get('label',labels[index] if index<len(labels) else '控制'+str(index+1))):vol.All(str,vol.Length(min=1,max=10)),
-                vol.Required('mode',default=current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([{'value':'buttons','label':'两个方向的按钮 / 脚本 / 场景'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
+                vol.Required('mode',default=current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([{'value':'buttons','label':'按钮 / 脚本 / 场景'},{'value':'remote','label':'遥控器指令'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
         optional_entity(fields,'entity',devices.DOMAINS,current)
         for key in ('up','down'):optional_entity(fields,key,custom.TRIGGERS,current)
-        optional_entity(fields,'feedback',devices.DOMAINS,current)
+        optional_entity(fields,'remote',['remote'],current)
+        for key in ('remote_device','up_command','down_command'):
+            fields[vol.Optional(key,description={'suggested_value':current.get(key,'')})]=str
+        optional_entity(fields,'feedback',devices.DOMAINS+['remote'],current)
         for key,default in (('up_label','增加'),('down_label','减少'),('unit','')):
             fields[vol.Optional(key,default=current.get(key,default))]=vol.All(str,vol.Length(max=8))
         fields[vol.Optional('feedback_attribute',description={'suggested_value':current.get('feedback_attribute','')})]=str
         if self._custom.get('category')=='climate' or current.get('role') not in (None,'auto'):
             fields[vol.Optional('role',default=current.get('role','auto'))]=select([{'value':role,'label':label} for role,label in [('auto','自动识别'),('power','空调开关'),('mode','空调模式'),('fan','空调风速'),('temperature','空调温度')]])
-        return self.async_show_form(step_id='control',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i),'index':str(index+1),'count':str(self._count)})
+        return self.async_show_form(step_id='control',data_schema=vol.Schema(fields),errors=errors,description_placeholders={'slot':str(i),'index':str(index+1),'count':str(self._count),'attributes':attribute_keys(),'category':self._custom.get('category','custom')})
 
     async def async_step_feature(self,user_input=None):
         errors={}
@@ -161,10 +199,22 @@ class DeviceManager(NavigationMixin):
         options={'devices':'← 返回设备列表','edit_device':'设备基本设置'}
         if self._draft.get('custom_'+str(self._selected_slot)):options['configure']='配置控制项'
         mapping=self._draft.get('custom_'+str(self._selected_slot),{});kind=mapping.get('category',mapping.get('kind')) or self._draft.get('device_'+str(self._selected_slot),'').split('.')[0]
-        if kind=='climate':options['remote']='遥控设定 / 状态校准'
+        if kind=='climate' and mapping:options['remote']='遥控记忆与校准'
         if self._draft.get('device_'+str(self._selected_slot),'').startswith('media_player.'):options['media']='影音播放动作'
         options.update(remove='删除此设备')
-        return self.async_show_menu(step_id='device',menu_options=options,description_placeholders={'device':'按键 '+str(self._selected_slot)+' · '+self._slot_name(self._selected_slot)})
+        info={'device':'按键 '+str(self._selected_slot)+' · '+self._slot_name(self._selected_slot)}
+        if mapping.get('kind') in ('climate','light'):
+            info['preview']=feedback_preview(self.hass,mapping)
+        elif mapping.get('kind')=='custom':
+            info['preview']=json.dumps([dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),
+                source_entity=item.get('feedback') or item.get('entity') or '')
+                for c,item in zip(custom.controls(self.hass,mapping),mapping['controls'])],ensure_ascii=False)
+        elif kind:
+            state=custom.snapshot(self.hass,self._draft['device_'+str(self._selected_slot)])
+            controls=devices.public(state) if state else []
+            info['preview']=json.dumps([dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),
+                source_entity=state['entity_id']) for c in controls if c.get('supported') or c.get('value') is not None],ensure_ascii=False)
+        return self.async_show_menu(step_id='device',menu_options=options,description_placeholders=info)
     async def async_step_add(self,user_input=None):
         self._origin=None
         return await self._source_form('add',user_input)

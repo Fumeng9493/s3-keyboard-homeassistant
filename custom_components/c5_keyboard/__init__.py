@@ -15,7 +15,7 @@ from .profiles import layout, merge
 from .const import DOMAIN,MAX_DEVICES,SCHEMA_VERSION
 from .composite import entities as mapped_entities, slot_payload, plan, validate_mapping
 from . import devices,custom,media_actions
-from .remote_state import RemoteState, expects_temperature
+from .remote_state import RemoteState
 from .labels import decorate as display_labels
 from homeassistant.helpers.storage import Store
 from .composite import entities as legacy_entities, slot_payload as legacy_payload, plan as legacy_plan, validate_mapping as legacy_validate
@@ -43,11 +43,20 @@ def apply_pending(pending, key, control):
     matched = current == target
     if devices.finite(current) and devices.finite(target):
         matched = math.isclose(current, target, rel_tol=0, abs_tol=1e-8)
-    changed = 'baseline' in record and current != record['baseline']
+    changed = 'baseline' in record and current != record['baseline'] and current not in record.get('intermediate', ())
     if matched or changed or record['expires'] <= time.monotonic():
         pending.pop(key, None)
     else:
         control.update(pending=True, requested_value=target)
+
+def pending_record(previous, baseline, target):
+    # A rapid reversal can report earlier accepted targets before its final value.
+    # Other changes are authoritative immediately, including changes to unknown.
+    intermediate = []
+    if previous and previous['expires'] > time.monotonic():
+        intermediate = [*previous.get('intermediate', ()), previous['value']][-20:]
+    return dict(value=target, baseline=baseline, intermediate=intermediate, expires=time.monotonic()+1.5)
+
 
 def absolute_number(domain, control):
     """Only standard, writable numbers with a reliable local calculation base."""
@@ -153,8 +162,11 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
         if not all(user.permissions.check_entity(e,POLICY_READ) for e in media_actions.entities(overrides)):
             slots.append({'slot':number,'configured':True,'available':False,'reason':'not_authorized'});continue
         controls=media_actions.controls(snapshot,overrides)
-        if snapshot['state'] in ('unknown','unavailable'):
-            for c in controls:c['value']=None
+        if snapshot['state']=='unavailable':
+            for c in controls:c.update(value=None,supported=False)
+        elif snapshot['state']=='unknown' and entity.partition('.')[0] not in ('button','input_button','scene','script'):
+            # Some entities report their attributes before their primary state.
+            for c in controls:c['supported']=False
         for control in controls:
             apply_pending(pending, (entity,control['key']), control)
             if absolute_number(entity.split('.')[0], control):
@@ -163,7 +175,7 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
             for c in controls:remote.decorate(values,number,None,entity.split('.')[0],c)
         slots.append({'slot':number,'configured':True,'entity_id':entity,'kind':entity.split('.',1)[0],
             'name':values.get('alias_'+str(number)) or attrs.get('friendly_name',entity),'state':snapshot['state'],
-            'available':snapshot['state']!='unavailable' and (snapshot['state']!='unknown' or entity.split('.')[0] in ('button','input_button','scene','script')),
+            'available':snapshot['state']!='unavailable' and (snapshot['state']!='unknown' or any(c.get('value') is not None for c in controls) or entity.split('.')[0] in ('button','input_button','scene','script')),
             'controls':controls})
     for payload in slots:
         aliases=values.get('labels_'+str(payload['slot']),{})
@@ -234,8 +246,9 @@ class KeyboardPanelView(HomeAssistantView):
                     if control is None or not control.get('supported',True):raise ValueError('control')
                     delta=body.get('delta')
                     if type(delta) is int and not control.get('can_up' if delta>0 else 'can_down',True):raise ValueError('direction')
-                    if record and 'baseline' in record and control.get('value') != record['baseline']:
-                        prior=None
+                    if record:
+                        apply_pending(panel['pending'], (serial,'custom_'+str(slot),option), control)
+                        if not control.get('pending'):prior=record=None
                     if prior is not None:control.update(pending=True,requested_value=prior)
                     panel['remote'].decorate(values,slot,mapping,public.get('kind'),control)
                     adjusted,prediction=panel['remote'].prepare(values,slot,mapping,public.get('kind'),control,body)
@@ -252,9 +265,7 @@ class KeyboardPanelView(HomeAssistantView):
                             panel['remote'].commit(prediction,index+1,len(requests))
                     if not requests:panel['remote'].commit(prediction,0,0)
                     if value is not None and control.get('value') is not None:
-                        record={'value':value,'expires':time.monotonic()+5}
-                        if mapping['kind']=='climate' and option=='temperature' and expects_temperature(mapping,'temperature'):
-                            record.update(baseline=control['value'],expires=time.monotonic()+1.5)
+                        record=pending_record(record,control['value'],value)
                         panel['pending'][(serial,'custom_'+str(slot),option)]=record
                 return self.json({'accepted':True,'requested_value':value,'panel':response_payload(self.hass,panel['entry'],user,request)})
             entity=values.get('device_'+str(slot))
@@ -268,13 +279,20 @@ class KeyboardPanelView(HomeAssistantView):
                 snapshot=state.as_dict()
                 record=panel['pending'].get((entity,option))
                 prior=record['value'] if record and record['expires']>time.monotonic() else None
-                requests,value=media_actions.plan(snapshot,option,body,values.get('media_'+str(slot),{}),prior)
+                overrides=values.get('media_'+str(slot),{})
+                baseline=next((item.get('value') for item in media_actions.controls(snapshot,overrides) if item['key']==option),None)
+                if record:
+                    probe={'value':baseline}
+                    apply_pending(panel['pending'], (entity,option), probe)
+                    if not probe.get('pending'):prior=record=None
+                requests,value=media_actions.plan(snapshot,option,body,overrides,prior)
                 if not all(user.permissions.check_entity(data['entity_id'],POLICY_CONTROL) and user.permissions.check_entity(data['entity_id'],POLICY_READ) for _,_,data in requests):
                     return self.json_message('Entity access denied',status_code=403)
                 async with asyncio.timeout(12):
                     for domain,service,data in requests:
                         await self.hass.services.async_call(domain,service,data,blocking=True,context=Context(user_id=user.id))
-                if value is not None:panel['pending'][(entity,option)]={'value':value,'expires':time.monotonic()+5}
+                panel['pending'].pop((entity,option),None)
+                if value is not None:panel['pending'][(entity,option)]=pending_record(record,baseline,value)
             # accepted describes the service call; the reported state remains authoritative.
             return self.json({'accepted':True,'requested_value':value,'panel':response_payload(self.hass,panel['entry'],user,request)})
         except (ValueError,TypeError,KeyError,UnicodeError):

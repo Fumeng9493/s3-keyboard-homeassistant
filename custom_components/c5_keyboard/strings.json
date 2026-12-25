@@ -18,8 +18,8 @@
           "fan_select": "风速选择实体",
           "fan_up": "风速增加按钮",
           "fan_down": "风速减小按钮",
-          "temperature_value": "目标温度设置实体（number）",
-          "temperature_state": "目标温度反馈（设定温度）",
+          "temperature_value": "设定温度（数值或档位）",
+          "temperature_state": "设定温度反馈",
           "temperature_up": "温度＋按钮",
           "temperature_down": "温度－按钮",
           "brightness_value": "亮度数值实体",
@@ -30,9 +30,30 @@
           "color_temperature_down": "色温减小按钮",
           "pulse_interval": "连续按钮间隔（0–0.5 秒）",
           "_nav": "页面导航",
-          "state_entity": "完整空调状态来源（climate，可选）",
+          "state_entity": "整机状态来源",
           "mode_state": "模式状态反馈（可选）",
-          "fan_state": "风速状态反馈（可选）"
+          "fan_state": "风速状态反馈（可选）",
+          "brightness_state": "亮度反馈",
+          "color_temperature_state": "色温反馈",
+          "remote_device": "遥控目标名称（可选）",
+          "temperature_attribute": "设定温度属性",
+          "temperature_up_command": "温度＋指令名",
+          "temperature_down_command": "温度－指令名",
+          "power_attribute": "开关属性",
+          "power_on_command": "开机指令名",
+          "power_off_command": "关机指令名",
+          "fan_attribute": "风速属性",
+          "fan_up_command": "风速增加指令名",
+          "fan_down_command": "风速减小指令名",
+          "mode_attribute": "模式属性",
+          "mode_up_command": "模式下一项指令名",
+          "mode_down_command": "模式上一项指令名",
+          "brightness_attribute": "亮度属性",
+          "brightness_up_command": "亮度增加指令名",
+          "brightness_down_command": "亮度减小指令名",
+          "color_temperature_attribute": "色温属性",
+          "color_temperature_up_command": "色温增加指令名",
+          "color_temperature_down_command": "色温减小指令名"
         }
       },
       "custom": {
@@ -58,8 +79,12 @@
           "down_label": "逆时针提示",
           "unit": "显示单位",
           "_nav": "页面导航",
-          "feedback_attribute": "反馈属性名",
-          "role": "空调功能类型"
+          "feedback_attribute": "反馈属性",
+          "role": "空调功能类型",
+          "remote": "遥控器",
+          "remote_device": "遥控目标名称（可选）",
+          "up_command": "顺时针指令名",
+          "down_command": "逆时针指令名"
         }
       },
       "feature": {
@@ -123,7 +148,7 @@
       "remote": {
         "title": "遥控设定与校准",
         "data": {
-          "enabled": "记住遥控设定",
+          "enabled": "无反馈时使用遥控记忆",
           "initial_power": "校准开关设定",
           "temperature_min": "最低温度",
           "temperature_max": "最高温度",
@@ -149,10 +174,13 @@
     },
     "error": {
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
-      "invalid_mapping": "请检查名称和实体。按钮至少选一个方向；只显示项需要反馈；标准实体需要可用功能。",
+      "invalid_mapping": "请检查实体、反馈属性和操作方向。遥控器至少需要一个指令名。",
       "invalid_device": "请选择空闲按键；检查名称、实体和配置方式，标准设备不能重复。",
       "invalid_remote": "请检查温度范围、步长和初始值；模式/风速初始值必须包含在对应循环列表中。",
-      "configuration_incomplete": "请继续配置剩余控制项。"
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "请选择反馈来源和对应的状态属性。",
+      "invalid_command": "请为遥控器填写有效的指令名称。",
+      "missing_action": "请至少配置一个可执行的动作。"
     },
     "abort": {
       "single_instance_allowed": "已添加 DialtaroKeyX1，请打开现有配置。"
@@ -197,8 +225,8 @@
           "fan_select": "风速选择实体",
           "fan_up": "风速增加按钮",
           "fan_down": "风速减小按钮",
-          "temperature_value": "目标温度设置实体（number）",
-          "temperature_state": "目标温度反馈（设定温度）",
+          "temperature_value": "设定温度（数值或档位）",
+          "temperature_state": "设定温度反馈",
           "temperature_up": "温度＋按钮",
           "temperature_down": "温度－按钮",
           "brightness_value": "亮度数值实体",
@@ -209,9 +237,30 @@
           "color_temperature_down": "色温减小按钮",
           "pulse_interval": "连续按钮间隔（0–0.5 秒）",
           "_nav": "页面导航",
-          "state_entity": "完整空调状态来源（climate，可选）",
+          "state_entity": "整机状态来源",
           "mode_state": "模式状态反馈（可选）",
-          "fan_state": "风速状态反馈（可选）"
+          "fan_state": "风速状态反馈（可选）",
+          "brightness_state": "亮度反馈",
+          "color_temperature_state": "色温反馈",
+          "remote_device": "遥控目标名称（可选）",
+          "temperature_attribute": "设定温度属性",
+          "temperature_up_command": "温度＋指令名",
+          "temperature_down_command": "温度－指令名",
+          "power_attribute": "开关属性",
+          "power_on_command": "开机指令名",
+          "power_off_command": "关机指令名",
+          "fan_attribute": "风速属性",
+          "fan_up_command": "风速增加指令名",
+          "fan_down_command": "风速减小指令名",
+          "mode_attribute": "模式属性",
+          "mode_up_command": "模式下一项指令名",
+          "mode_down_command": "模式上一项指令名",
+          "brightness_attribute": "亮度属性",
+          "brightness_up_command": "亮度增加指令名",
+          "brightness_down_command": "亮度减小指令名",
+          "color_temperature_attribute": "色温属性",
+          "color_temperature_up_command": "色温增加指令名",
+          "color_temperature_down_command": "色温减小指令名"
         }
       },
       "custom": {
@@ -237,8 +286,12 @@
           "down_label": "逆时针提示",
           "unit": "显示单位",
           "_nav": "页面导航",
-          "feedback_attribute": "反馈属性名",
-          "role": "空调功能类型"
+          "feedback_attribute": "反馈属性",
+          "role": "空调功能类型",
+          "remote": "遥控器",
+          "remote_device": "遥控目标名称（可选）",
+          "up_command": "顺时针指令名",
+          "down_command": "逆时针指令名"
         }
       },
       "feature": {
@@ -302,7 +355,7 @@
       "remote": {
         "title": "遥控设定与校准",
         "data": {
-          "enabled": "记住遥控设定",
+          "enabled": "无反馈时使用遥控记忆",
           "initial_power": "校准开关设定",
           "temperature_min": "最低温度",
           "temperature_max": "最高温度",
@@ -328,10 +381,13 @@
     },
     "error": {
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
-      "invalid_mapping": "请检查名称和实体。按钮至少选一个方向；只显示项需要反馈；标准实体需要可用功能。",
+      "invalid_mapping": "请检查实体、反馈属性和操作方向。遥控器至少需要一个指令名。",
       "invalid_device": "请选择空闲按键；检查名称、实体和配置方式，标准设备不能重复。",
       "invalid_remote": "请检查温度范围、步长和初始值；模式/风速初始值必须包含在对应循环列表中。",
-      "configuration_incomplete": "请继续配置剩余控制项。"
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "请选择反馈来源和对应的状态属性。",
+      "invalid_command": "请为遥控器填写有效的指令名称。",
+      "missing_action": "请至少配置一个可执行的动作。"
     },
     "abort": {
       "inactive_entry": "请打开首个已启用的 DialtaroKeyX1 配置。"
