@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增标准设备时，选择实体后点「下一步配置」，再选择保留的标准功能、添加自定义标签并保存。已有标准设备从「配置控制项」调整标签，设备基本设置只编辑设备信息。无需重新配对或更新固件。升级后请重启 Home Assistant 并刷新侧栏。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'新增设备时，功能卡片从空白开始。标准功能可整块点选，组合空调和灯光只显示勾选的卡片。每个按键的功能和自定义标签合计最多 8 项。原有布局和配对保留。勾选「确认删除此设备」后才能保存，删除成功自动返回当前键盘的设备列表。子页「关闭」直接返回列表，列表页移除「关闭」。更新后重启 Home Assistant 并刷新侧栏，无需更新固件。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])

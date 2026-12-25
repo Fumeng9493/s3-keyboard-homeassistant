@@ -147,7 +147,7 @@
         "title": "删除设备",
         "description": "{device}",
         "data": {
-          "confirm": "确认删除此关联",
+          "confirm": "确认删除此设备",
           "_nav": "页面导航"
         }
       },
@@ -179,6 +179,7 @@
       }
     },
     "error": {
+      "confirm_removal": "请先勾选“确认删除此设备”。",
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
       "invalid_mapping": "请检查实体、反馈属性和操作方向。遥控器至少需要一个指令名。",
       "invalid_device": "请选择空闲按键；检查名称、实体和配置方式，标准设备不能重复。",
@@ -367,7 +368,7 @@
         "title": "删除设备",
         "description": "{device}",
         "data": {
-          "confirm": "确认删除此关联",
+          "confirm": "确认删除此设备",
           "_nav": "页面导航"
         }
       },
@@ -399,6 +400,7 @@
       }
     },
     "error": {
+      "confirm_removal": "请先勾选“确认删除此设备”。",
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
       "invalid_mapping": "请检查实体、反馈属性和操作方向。遥控器至少需要一个指令名。",
       "invalid_device": "请选择空闲按键；检查名称、实体和配置方式，标准设备不能重复。",

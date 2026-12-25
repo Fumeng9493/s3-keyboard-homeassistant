@@ -4,6 +4,7 @@ const dir=require('node:path').join(__dirname,'../custom_components/c5_keyboard'
 const version=fs.readFileSync(dir+'/panel.py','utf8').match(/panel-v(\d+)\.js/)[1];
 w.eval(fs.readFileSync(dir+'/frontend/panel-v'+version+'.js','utf8'));
 const panel=w.document.createElement('dialtarokeyx1-settings-v'+version);
+w.document.body.append(panel);
 panel._hass={user:{is_admin:true},states:{'climate.ac':{attributes:{friendly_name:'ac'}}}};
 const root=panel.shadowRoot;
 let sent;
@@ -163,7 +164,7 @@ async function testTags(){
  panel.hass={user:{is_admin:true},states:mock,
   entities:Object.fromEntries(Object.keys(mock).map(id=>[id,{device_id:id==="button.foreign"?"other":"tv"}])),
   callApi:async(method,url)=>{assert.equal(method,"GET");assert(url.includes("test/features?entity_id="));return {features}}};
- const spec={icon:"tv",kind:"custom",titles:{tv:"电视"},data:{items:[]},reserved:0,primary_domains:["media_player"],
+ const spec={icon:"tv",kind:"custom",titles:{tv:"电视"},data:{items:[]},primary_domains:["media_player"],
   domains:["media_player","sensor"],steps:{media_player:["volume"]},actions:["button","script"],
   catalog:[{id:"volume",label:"音量",features:{media_player:"volume"}},
    {id:"channel",label:"频道",features:{},match_up:["频道+"],match_down:["频道-"],up_label:"频道+",down_label:"频道-"},
@@ -227,17 +228,49 @@ async function testTags(){
  update(tag("mode",2),"single");
  const x=submit()._editor.items[2];assert(x.single&&x.up==="button.next"&&!x.down&&!x.up_command);
  panel.render();assert.equal(tag("mode",2).value,"single");
- panel.flow={type:"form",step_id:"mapping",data_schema:[{name:"pulse_interval",type:"float",default:.15}],description_placeholders:info({kind:"climate",reserved:4})};
- panel.render();
- assert.equal(root.querySelector(".tags").nextElementSibling,field("pulse_interval").parentElement);
+ for(const [kind,roles] of [["light",["power","brightness","color_temperature"]],["climate",["power","mode","fan","temperature"]]]){
+   const cards=Object.fromEntries(roles.map(key=>[key,key]));
+   panel.flow={type:"form",step_id:"mapping",data_schema:[
+     ...roles.map(key=>({name:key+(key==="power"?"_on":"_up"),default:"keep"})),
+     {name:"pulse_interval",type:"float",default:.15}],
+     description_placeholders:info({kind,cards,data:{items:[],base:[]}})};
+   panel.render();
+   assert.equal(root.querySelector(".tags").nextElementSibling,field("pulse_interval").parentElement);
+   assert.equal(panel.editor.used,0);assert.equal(submit(),null);
+   const checks=root.querySelectorAll(".function-picker .base-list input");
+   assert.equal(checks.length,roles.length);
+   assert.equal(root.querySelectorAll("fieldset:not([hidden])").length,0);
+   for(const check of checks){
+     assert(!check.checked);
+     check.parentElement.click();
+     assert(check.checked);
+     assert(!panel.cardGroups.get(check.value).hidden);
+   }
+   assert.deepEqual([...submit()._editor.base],roles);
+   checks[0].click();assert(panel.cardGroups.get("power").hidden);
+   assert(!Object.hasOwn(submit(),"power_on"));
+   assert.equal(panel.editor.used,roles.length-1);
+   checks[0].click();assert.equal(submit().power_on,"keep");
+   assert.deepEqual([...submit()._editor.base],[...roles.slice(1),"power"]);
+ }
  for(let i=0;i<4;i++){
   root.querySelector(".tag-add").click();
   update(tag("label",i),"按键"+i,"input");
   tag("up",i).pick("button.next");
  }
  assert(root.querySelector(".tag-add").disabled);assert.equal(submit()._editor.items.length,4);
+ const first=root.querySelector(".function-picker input");
+ first.click();assert(!root.querySelector(".tag-add").disabled);
+ first.click();assert(root.querySelector(".tag-add").disabled);
  root.querySelector(".danger").click();assert(!root.querySelector(".tag-add").disabled);
  features.push({key:"track",kind:"relative",label:"选集",supported:true});
+ panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv",data:{base:[],items:[]}})};
+ panel.render();await tick();
+ assert.equal(panel.editor.used,0);assert.equal(submit(),null);
+ assert.equal(root.querySelectorAll(".base-list input:checked").length,0);
+ assert.equal(root.querySelectorAll(".base-list label").length,2);
+ root.querySelector(".base-list label").click();
+ assert.deepEqual([...submit()._editor.base],["volume"]);
  panel.flow={type:"form",step_id:"standard",data_schema:[{name:"_nav"}],description_placeholders:info({kind:"standard",entity:"media_player.tv"})};
  panel.render();await tick();
  assert.equal(root.querySelector("button.save").textContent,"保存设置");
@@ -262,9 +295,48 @@ async function testTags(){
  assert.equal(tag("mode").value,"readonly");assert(tag("feedback"));assert(!tag("remote"));
  for(const path of ["strings.json","frontend/strings.json","translations/zh-Hans.json"]){
   const bundle=JSON.parse(fs.readFileSync(dir+"/"+path,"utf8"));
-  for(const type of ["config","options"])for(const step of ["add","edit_device"])
-    assert.equal(bundle[type].step[step].data.icon,"键盘功能");
+  for(const type of ["config","options"]){
+    for(const step of ["add","edit_device"])assert.equal(bundle[type].step[step].data.icon,"键盘功能");
+    assert.equal(bundle[type].step.remove.data.confirm,"确认删除此设备");
+  }
  }
  console.log("PASS TV capabilities, same-device matching, preview, label edits, removal, order, single commands, AC capacity, standard controls");
 }
-testTags().catch(err=>{console.error(err);process.exitCode=1;});
+async function testRemovalAndClose(){
+ const view=w.document.createElement("dialtarokeyx1-settings-v"+version);
+ w.document.body.append(view);
+ const host=view.shadowRoot;
+ const listing={type:"menu",step_id:"devices",flow_id:"a",description_placeholders:{selected_serial:sn},menu_options:{keyboard_0:"默认布局",keyboard_1:sn,add:"＋ 添加设备"}};
+ const removal=()=>({type:"form",step_id:"remove",flow_id:"a",description_placeholders:{device:"灯"},data_schema:[{name:"confirm",type:"boolean",default:false}]});
+ const calls=[];
+ view._hass={user:{is_admin:true},states:{},callApi:async(method,url,data)=>{
+   assert.equal(method,"POST");assert.equal(url,"config/config_entries/options/flow/a");
+   calls.push(JSON.parse(JSON.stringify(data)));
+   return {...listing};
+ }};
+ view.words=JSON.parse(fs.readFileSync(dir+"/frontend/strings.json","utf8"));
+ const close=()=>[...host.querySelectorAll("header button")].find(b=>b.textContent.includes("关闭"));
+ const save=()=>host.querySelector("button.save");
+ const check=()=>host.querySelector("input[type=checkbox]");
+ const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+ view.flow=listing;view.render();assert(!close());
+ assert.equal(host.querySelectorAll("header button").length,1);
+ view.flow=removal();view.render();assert(save().disabled);
+ host.querySelector("form").dispatchEvent(new w.Event("submit",{cancelable:true}));
+ assert.equal(calls.length,0);
+ host.querySelector("label").click();assert(!save().disabled);
+ check().click();assert(save().disabled);save().click();assert.equal(calls.length,0);
+ check().click();save().click();await tick();
+ assert.deepEqual(calls.pop(),{_save_stay:true,confirm:true});
+ assert.equal(view.flow.step_id,"devices");assert.equal(view.selected,sn);assert(!view.dirty);assert(!close());
+ view.flow=removal();view.render();check().click();close().click();await tick();
+ assert.deepEqual(calls.pop(),{_nav:"devices"});assert(!view.dirty);assert(!close());
+ view.flow={type:"menu",step_id:"device",flow_id:"a",menu_options:["devices","remove"]};
+ view.render();close().click();await tick();
+ assert.deepEqual(calls.pop(),{next_step_id:"devices"});assert(!close());
+ view.flow=removal();view.render();view._hass.callApi=async()=>{throw Error("error")};
+ check().click();save().click();await tick();
+ assert.equal(view.flow.step_id,"remove");assert.equal(view.error,"error");assert(close());
+ console.log("PASS deletion gated by checkbox, success returns to selected keyboard, failure stays, close menu and form");
+}
+testTags().then(testRemovalAndClose).catch(err=>{console.error(err);process.exitCode=1;});

@@ -13,15 +13,6 @@ from . import composite,devices,custom,editor
 from . import remote_state,media_actions
 from .navigation import NavigationMixin,navigable
 
-# Initial labels only. Previously saved labels and control counts always win.
-PRESETS={
-    'climate':('开关','模式','风速','温度'), 'light':('开关','亮度','色温'),
-    'media_player':('开关','音量','播放','切歌'), 'tv':('开关','音量','频道','信号源'),
-    'cover':('开合','开合度'), 'fan':('开关','风速','摇头'),
-    'switch':('开关',), 'socket':('开关',), 'lock':('门锁',),
-    'vacuum':('清扫','回充'), 'humidity':('开关','湿度'), 'temperature':('温度',),
-}
-
 def select(options):return selector.SelectSelector(selector.SelectSelectorConfig(options=options,mode="dropdown"))
 def optional_entity(fields,key,domains,current):
     fields[vol.Optional(key,description={"suggested_value":current[key]} if current.get(key) else {})]=selector.EntitySelector(selector.EntitySelectorConfig(domain=domains))
@@ -40,8 +31,7 @@ def validate(values):
 def mapping_schema(kind,current):
     fields={vol.Required('name',default=current.get('name','组合空调' if kind=='climate' else '组合灯')):str}
     optional_entity(fields,'state_entity',[kind,'sensor','remote'],current)
-    roles=['power']+(['mode','fan','temperature'] if kind=='climate' else ['brightness','color_temperature'])
-    for role in roles:
+    for role in composite.CARD_LABELS[kind]:
         if role!='power':
             key=role+('_select' if role in ('mode','fan') else '_value')
             optional_entity(fields,key,FIELDS[key],current)
@@ -102,7 +92,13 @@ class MappingFlow:
                 if raw is not None:
                     extra=editor.build(self.hass,raw,'附加项','custom',user_input.get('pulse_interval',.15),
                                        kind=kind,previous=extra)
-                mapping=validate_mapping(dict(user_input,kind=kind),preview=preview,allow_empty=bool(extra))
+                candidate=dict(user_input,kind=kind)
+                if raw is not None and 'base' in raw:
+                    candidate['cards']=raw['base']
+                elif raw is None:
+                    previous=self._current.get('custom_'+str(i),{})
+                    if 'cards' in previous:candidate['cards']=previous['cards']
+                mapping=validate_mapping(candidate,preview=preview,allow_empty=bool(extra))
                 if preview:
                     items=json.loads(feedback_preview(self.hass,mapping))+editor.preview(self.hass,extra)
                     info['preview']=json.dumps(items,ensure_ascii=False)
@@ -115,7 +111,9 @@ class MappingFlow:
             except (ValueError,TypeError) as exc:errors['base']=editor_error(exc)
         current=user_input if user_input is not None else self._current.get('custom_'+str(i),{})
         if not current.get('name') and self._values.get('alias_'+str(i)):current=dict(current,name=self._values['alias_'+str(i)])
-        info['editor']=editor.describe(self._values,i,kind,raw)
+        values=dict(self._values)
+        values['custom_'+str(i)]=self._current.get('custom_'+str(i),{})
+        info['editor']=editor.describe(values,i,kind,raw)
         return self.async_show_form(step_id='mapping',data_schema=mapping_schema(kind,current),errors=errors,description_placeholders=info)
 
     async def async_step_custom(self,user_input=None):
@@ -149,7 +147,7 @@ class MappingFlow:
         data=user_input or current
         fields={vol.Required('name',default=data.get('name',self._values.get('alias_'+str(i),ICONS.get(icon,'我的设备')))):vol.All(str,vol.Length(min=1,max=48)),
                 vol.Required('category',default=category):select([{'value':d,'label':devices.LABELS.get(d,'自定义设备')} for d in custom.CATEGORIES]),
-                vol.Required('count',default=len(current.get('controls',[])) or len(PRESETS.get(icon,PRESETS['climate']))):vol.All(int,vol.Range(min=1,max=8)),
+                vol.Required('count',default=len(current.get('controls',[])) or 1):vol.All(int,vol.Range(min=1,max=8)),
                 vol.Required('pulse_interval',default=data.get('pulse_interval',.15)):vol.All(vol.Coerce(float),vol.Range(min=0,max=.5))}
         return self.async_show_form(step_id='custom',data_schema=vol.Schema(fields),errors=errors,description_placeholders=info)
 
@@ -170,8 +168,7 @@ class MappingFlow:
         old=self._current.get('custom_'+str(i),{}).get('controls',[])
         current=user_input if user_input is not None else old[index] if index<len(old) else {}
         icon=self._values.get('icon_'+str(i))
-        labels=PRESETS.get(icon,PRESETS['climate'])
-        fields={vol.Required('label',default=current.get('label',labels[index] if index<len(labels) else '控制'+str(index+1))):vol.All(str,vol.Length(min=1,max=10)),
+        fields={vol.Required('label',default=current['label'] if current.get('label') else vol.UNDEFINED):vol.All(str,vol.Length(min=1,max=10)),
                 vol.Required('mode',default=current.get('mode','readonly' if icon=='temperature' else 'buttons')):select([{'value':'buttons','label':'按钮 / 脚本 / 场景'},{'value':'remote','label':'遥控器指令'},{'value':'entity','label':'标准实体的一个功能'},{'value':'readonly','label':'只显示状态'}])}
         optional_entity(fields,'entity',devices.DOMAINS,current)
         for key in ('up','down'):optional_entity(fields,key,custom.TRIGGERS,current)
@@ -314,7 +311,7 @@ class DeviceManager(NavigationMixin):
                         self._values['remote_'+str(slot)]=deepcopy(self._draft['remote_'+str(origin)])
                     if entity==current_entity and self._draft.get('media_'+str(origin)):
                         self._values['media_'+str(slot)]=deepcopy(self._draft['media_'+str(origin)])
-                    if step=='add' and user_input.get('_next'):
+                    if user_input.get('_next') and (step=='add' or entity!=current_entity):
                         return await self.async_step_standard()
                     # An already open panel from before the split can still submit its tags.
                     if '_editor' in user_input:self._apply_standard(user_input['_editor'])
@@ -336,7 +333,7 @@ class DeviceManager(NavigationMixin):
             {'value':'standard','label':'标准设备'},{'value':'combined','label':'组合设备'}])
         optional_entity(fields,'entity',devices.DOMAINS,{'entity':current_entity})
         return self.async_show_form(step_id=step,data_schema=vol.Schema(fields),errors=errors,
-            description_placeholders={'attributes':attribute_keys()})
+            description_placeholders={'attributes':attribute_keys(),'original_entity':current_entity})
     async def async_step_identity(self,user_input=None):
         origin=self._selected_slot;errors={}
         if user_input is not None:
@@ -369,14 +366,17 @@ class DeviceManager(NavigationMixin):
 
     async def async_step_standard(self,user_input=None):
         errors={}
+        new_standard=self._draft.get('device_'+str(self._origin))!=self._values['device_'+str(self._pending_slot)]
         if user_input is not None:
             try:
+                if new_standard and '_editor' in user_input:
+                    user_input['_editor'].setdefault('base',[])
                 if '_editor' in user_input:self._apply_standard(user_input['_editor'])
                 return await self._mapping_done()
             except (ValueError,TypeError,KeyError) as exc:errors['base']=editor_error(exc,'invalid_mapping')
         return self.async_show_form(step_id='standard',data_schema=vol.Schema({}),errors=errors,
             description_placeholders={'attributes':attribute_keys(),
-                'editor':editor.describe(self._values,self._pending_slot,'standard',(user_input or {}).get('_editor'))})
+                'editor':editor.describe(self._values,self._pending_slot,'standard',(user_input or {}).get('_editor'),new_standard=new_standard)})
 
     async def _mapping_done(self):
         if not getattr(self,'_manager',False):
@@ -412,10 +412,13 @@ class DeviceManager(NavigationMixin):
         return self.async_show_form(step_id='media',data_schema=vol.Schema(fields),errors=errors)
 
     async def async_step_remove(self,user_input=None):
-        if user_input is not None:
-            if user_input.get('confirm') is True:self._clear_slot(self._draft,self._selected_slot)
+        if user_input is not None and user_input.get('confirm') is True:
+            self._clear_slot(self._draft,self._selected_slot)
             return await self.async_step_devices()
-        return self.async_show_form(step_id='remove',data_schema=vol.Schema({vol.Required('confirm',default=False):bool}),description_placeholders={'device':self._slot_name(self._selected_slot)})
+        errors={'base':'confirm_removal'} if user_input is not None else {}
+        return self.async_show_form(step_id='remove',errors=errors,
+            data_schema=vol.Schema({vol.Required('confirm',default=False):bool}),
+            description_placeholders={'device':self._slot_name(self._selected_slot)})
     async def async_step_finish(self,user_input=None):
         return self.async_create_entry(title=self._draft['name'] if isinstance(self,KeyboardConfigFlow) else '',data=merge(self.config_entry,getattr(self,'_keyboard',None),self._draft) if isinstance(self,KeyboardOptionsFlow) else deepcopy(self._draft))
 

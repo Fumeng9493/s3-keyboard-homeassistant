@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 from copy import deepcopy
-from . import custom, devices, templates
+from . import custom, devices, templates, composite
 from .icons import ICONS, inferred_icon
 from .remote_commands import command_name
 
@@ -28,7 +28,7 @@ def editor_state(config, aliases):
     return result
 
 
-def describe(values, slot, kind, raw=None):
+def describe(values, slot, kind, raw=None, *, new_standard=False):
     suffix = str(slot)
     icon = values.get('icon_' + suffix, 'default')
     config = values.get(('custom_' if kind=='custom' else 'extra_') + suffix, {})
@@ -36,15 +36,18 @@ def describe(values, slot, kind, raw=None):
         icon = inferred_icon(values.get('device_'+suffix, ''), values.get('custom_'+suffix, {}))
     info = dict(kind=kind, icon=icon, domains=devices.DOMAINS, actions=custom.TRIGGERS,
                 titles=ICONS, primary_domains=templates.domains(icon), catalog=templates.catalog(icon),
-                reserved={'climate':4,'light':3}.get(kind,0),
                 data=editor_state(config, values.get('labels_'+suffix, {})))
     info['steps']={domain:sorted(keys) for domain,keys in custom.STEP_FEATURES.items()}
     if kind=='standard':
         info['entity']=values.get('device_'+suffix,'')
-    if kind in ('climate','light'):
-        info['exclude']=['power']+(['temperature','mode','fan'] if kind=='climate' else ['brightness','color_temperature'])
+        if new_standard:info['data']['base']=[]
+    if kind in composite.CARD_LABELS:
+        mapping=values.get('custom_'+suffix,{})
+        info['cards']=composite.CARD_LABELS[kind]
+        # Old mappings exposed every role. Only a new mapping starts empty.
+        info['data']['base']=list(mapping.get('cards',info['cards'] if mapping else []))
     if raw is not None:
-        info['data'] = raw
+        info['data']=raw
     return json.dumps(info, ensure_ascii=False, separators=(',',':'))
 
 
@@ -61,7 +64,10 @@ def build(hass, data, name, category, interval, *, kind='custom', entity='', pre
     check_format(data)
     items = data['items']
     extra = kind!='custom'
+    if kind in composite.CARD_LABELS and 'base' in data:
+        composite.selected_cards(kind,data['base'])
     if not items:
+        if data.get('base')==[]:raise ValueError('missing_tag')
         if not extra:raise ValueError('missing_tag')
         if kind!='standard' or not data.get('base'):return None
     settings = {}
@@ -74,7 +80,8 @@ def build(hass, data, name, category, interval, *, kind='custom', entity='', pre
         settings['base'] = base
         reserved = len(base)
     else:
-        reserved = {'climate':4, 'light':3}.get(kind,0)
+        # Older panels submit no base selection and still use every role.
+        reserved = len(data.get('base', composite.CARD_LABELS[kind])) if kind in composite.CARD_LABELS else 0
     if len(items)+reserved>8:
         raise ValueError('control_limit')
     for key, domains in (('primary',devices.DOMAINS), ('remote',['remote'])):

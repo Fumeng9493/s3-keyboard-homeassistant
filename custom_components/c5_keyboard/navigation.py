@@ -29,7 +29,7 @@ class NavigationSchema(vol.Schema):
         payload=values.pop('_editor',None)
         result=self.forward(values)
         fields=self.forward.schema
-        if self.step=='add' and advance is True and not stay:result['_next']=True
+        if self.step in ('add','edit_device') and advance is True and not stay:result['_next']=True
         if payload is not None and (self.step=='standard' or 'state_entity' in fields or 'count' in fields or ('slot' in fields and 'kind' in fields)):
             try:editor.check_format(payload)
             except (ValueError,TypeError) as exc:raise vol.Invalid('invalid editor') from exc
@@ -90,6 +90,9 @@ def navigable(method):
         # Incomplete multi-step creation requires an explicit Next action.
         if stay and previous and result.get('step_id') in ('devices','device') and not result.get('errors') and previous[-1]['result'].get('type')=='form':
             self.hass.config_entries.async_update_entry(self.config_entry,options=merge(self.config_entry,getattr(self,"_keyboard",None),self._draft))
+            # Removal already built the updated list. Never keep a live form for a deleted slot.
+            if previous[-1]['result']['step_id']=='remove':
+                return dict(result,saved=True)
             for key,value in context.items():setattr(self,key,deepcopy(value))
             self._values=deepcopy(self._draft);self._current=deepcopy(self._draft)
             step=previous[-1]['result']['step_id']
@@ -99,7 +102,6 @@ def navigable(method):
                 for frame in previous:
                     if '_selected_slot' in frame['state']:frame['state']['_selected_slot']=slot
                     if frame['result'].get('step_id')=='add':frame['result']=dict(frame['result'],step_id='edit_device');frame['state']['_origin']=slot;frame['state']['_selected_slot']=slot
-            if step=='remove' and self._selected_slot not in self._slots():previous=previous[:1]+previous[-1:]
             self._nav_history=previous
             page=dict(previous[-1]['result']);page['errors']={};page['saved']=True
             if slot and 'editor' in page.get('description_placeholders',{}):

@@ -131,13 +131,14 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         await self.turn(5, "c1", status=400)
         self.hass.services.async_call.assert_awaited_once()
 
-    async def test_combined_climate_reserves_four_and_previews_extra_feedback(self):
+    async def test_combined_climate_four_selected_and_preview_extra_feedback(self):
         manager, page = await self.add_combined("climate")
         self.assertEqual(page["step_id"], "mapping")
         items = [dict(mode="readonly", label="设定值", feedback="climate.ac", feedback_attribute="temperature"),
                  action("主页"), action("返回", "button.back"), action("电源", "switch.power")]
-        form = dict(name="空调", state_entity="climate.ac", _editor=dict(items=items))
-        invalid = dict(form, _editor=dict(items=items+[action("超限")]), _save_stay=True)
+        roles = ["power", "mode", "fan", "temperature"]
+        form = dict(name="空调", state_entity="climate.ac", _editor=dict(base=roles, items=items))
+        invalid = dict(form, _editor=dict(base=roles, items=items+[action("超限")]), _save_stay=True)
         page = await manager.async_step_mapping(page["data_schema"](invalid))
         self.assertEqual(page["errors"]["base"], "control_limit")
         self.assertEqual(editor_data(page), invalid["_editor"])
@@ -210,13 +211,19 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         back = await manager.async_step_standard(page["data_schema"](dict(_nav="back")))
         self.assertEqual(back["step_id"], "device")
 
-    async def test_standard_add_defaults_without_tags(self):
+    async def test_standard_add_requires_explicit_selection(self):
         manager = await self.manager()
         page = await manager.async_step_add()
         form = dict(slot="3", kind="standard", icon="switch", entity="switch.power", _next=True)
         page = await manager.async_step_add(page["data_schema"](form))
-        self.commit(await manager.async_step_standard(page["data_schema"](dict(_editor=dict(items=[]), _save_stay=True))))
-        self.assertNotIn("extra_3", self.entry.options)
+        self.assertEqual(editor_data(page), dict(base=[], items=[]))
+        for data in (dict(items=[]), dict(base=[], items=[])):
+            page = await manager.async_step_standard(page["data_schema"](dict(_editor=data, _save_stay=True)))
+            self.assertEqual(page["errors"]["base"], "missing_tag")
+            self.hass.config_entries.async_update_entry.assert_not_called()
+        data = dict(base=["power"], items=[])
+        self.commit(await manager.async_step_standard(page["data_schema"](dict(_editor=data, _save_stay=True))))
+        self.assertEqual(self.entry.options["extra_3"]["editor"]["base"], ["power"])
         self.assertEqual(self.entry.options["device_3"], "switch.power")
 
     async def test_standard_select_reorder_disable_and_remove_extra(self):
@@ -321,6 +328,71 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.hass.config_entries.async_update_entry.assert_not_called()
         self.hass.services.async_call.assert_not_called()
 
+    async def test_remove_requires_explicit_confirmation_and_returns_to_list(self):
+        manager = await self.manager()
+        await manager.async_step_slot_2()
+        page = await manager.async_step_remove()
+        for data in ({}, dict(confirm=False)):
+            rejected = page["data_schema"](dict(data, _save_stay=True))
+            page = await manager.async_step_remove(rejected)
+            self.assertEqual(page["step_id"], "remove")
+            self.assertEqual(page["errors"]["base"], "confirm_removal")
+            self.assertNotIn("saved", page)
+            self.hass.config_entries.async_update_entry.assert_not_called()
+        page = await manager.async_step_remove(page["data_schema"](dict(confirm=True, _save_stay=True)))
+        self.commit(page)
+        self.assertEqual(page["step_id"], "devices")
+        self.assertEqual(len(manager._nav_history), 1)
+        self.assertNotIn("device_2", self.entry.options)
+        self.assertTrue((await self.slot(1))["configured"])
+        self.assertFalse((await self.slot(2))["configured"])
+        self.assertIn("light.lamp", self.states)
+
+    async def test_previous_combined_layout_reopens_with_its_original_roles(self):
+        self.entry.options["custom_3"] = dict(name="原来的灯", kind="light", power_on="button.home")
+        self.entry.options["icon_3"] = "light"
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        self.assertEqual(editor_data(page)["base"], ["power", "brightness", "color_temperature"])
+        self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], editor_data(page)["base"])
+        data = dict(base=["brightness"], items=[])
+        form = dict(name="灯", brightness_state="light.lamp", _editor=data, _save_stay=True)
+        self.commit(await manager.async_step_mapping(page["data_schema"](form)))
+        controls = (await self.slot(3))["controls"]
+        self.assertEqual([(c["key"], c["value"]) for c in controls], [("brightness", 50)])
+        await self.turn(3, "power", status=400)
+        self.hass.services.async_call.assert_not_called()
+
+    async def test_only_selected_cards_are_saved_shown_and_executable(self):
+        manager, page = await self.add_combined("climate")
+        for roles, error in [([], "missing_tag"), (["power", "power"], "invalid_base"), (["brightness"], "invalid_base")]:
+            form = dict(name="空调", _editor=dict(base=roles, items=[]), _save_stay=True)
+            page = await manager.async_step_mapping(page["data_schema"](form))
+            self.assertEqual(page["errors"]["base"], error)
+            self.hass.config_entries.async_update_entry.assert_not_called()
+        data = dict(base=["power"], items=[action("场景")])
+        form = dict(name="空调", power_on="button.home", mode_up="button.back", _editor=data, _save_stay=True)
+        page = await manager.async_step_mapping(page["data_schema"](form))
+        self.commit(page)
+        self.assertEqual(self.entry.options["custom_3"]["cards"], ["power"])
+        self.assertNotIn("mode_up", self.entry.options["custom_3"])
+        self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], ["power", "x1"])
+        await self.turn(3, "mode", status=400)
+        self.hass.services.async_call.assert_not_called()
+        manager = await self.manager()
+        await manager.async_step_slot_3()
+        page = await manager.async_step_configure()
+        self.assertEqual(editor_data(page)["base"], ["power"])
+        form["_editor"]["base"] = []
+        self.commit(await manager.async_step_mapping(page["data_schema"](form)))
+        self.assertNotIn("power_on", self.entry.options["custom_3"])
+        self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], ["x1"])
+        await self.turn(3, "power", status=400)
+        self.hass.services.async_call.assert_not_called()
+        await self.turn(3, "x1")
+        self.hass.services.async_call.assert_awaited_once()
+
     async def test_each_combined_device_accepts_tags_without_a_primary_entity(self):
         categories = {
             "climate": "climate", "light": "light", "media_player": "media_player",
@@ -336,8 +408,10 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(info["icon"], icon)
                 self.assertTrue(info["catalog"])
                 self.assertTrue(info["primary_domains"])
-                items = [action("自定义") for _ in range(8 - info["reserved"])]
-                data = page["data_schema"](dict(name="设备", _editor=dict(items=items), _save_stay=True))
+                self.assertEqual(info["data"]["items"], [])
+                self.assertEqual(info["data"].get("base", []), [])
+                items = [action("自定义") for _ in range(8)]
+                data = page["data_schema"](dict(name="设备", _editor=dict(info["data"], items=items), _save_stay=True))
                 handler = manager.async_step_mapping if icon in ("climate", "light") else manager.async_step_custom
                 self.commit(await handler(data))
                 slot = await self.slot(3)
@@ -384,7 +458,11 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.hass.services.async_call.assert_awaited_once()
         await manager.async_step_slot_4()
         page = await manager.async_step_remove()
-        self.commit(await manager.async_step_remove(page["data_schema"](dict(confirm=True, _save_stay=True))))
+        page = await manager.async_step_remove(page["data_schema"](dict(confirm=True, _save_stay=True)))
+        self.commit(page)
+        self.assertEqual(page["step_id"], "devices")
+        self.assertEqual(page["description_placeholders"]["selected_serial"], serial)
+        self.assertNotIn("slot_4", page["description_placeholders"])
         self.assertNotIn("extra_4", self.entry.options["keyboard_profiles"][serial])
         self.assertEqual((await self.slot(2))["entity_id"], "light.lamp")
 

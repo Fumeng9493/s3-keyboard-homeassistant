@@ -147,7 +147,7 @@
         "title": "Remove device",
         "description": "{device}",
         "data": {
-          "confirm": "Confirm removal",
+          "confirm": "Confirm removal of this device",
           "_nav": "Page navigation"
         }
       },
@@ -179,6 +179,7 @@
       }
     },
     "error": {
+      "confirm_removal": "Confirm device removal first.",
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
       "invalid_mapping": "Check entities, feedback attributes and directions. Remotes need a command name.",
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
@@ -367,7 +368,7 @@
         "title": "Remove device",
         "description": "{device}",
         "data": {
-          "confirm": "Confirm removal",
+          "confirm": "Confirm removal of this device",
           "_nav": "Page navigation"
         }
       },
@@ -399,6 +400,7 @@
       }
     },
     "error": {
+      "confirm_removal": "Confirm device removal first.",
       "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
       "invalid_mapping": "Check entities, feedback attributes and directions. Remotes need a command name.",
       "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",

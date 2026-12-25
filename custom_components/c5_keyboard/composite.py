@@ -75,6 +75,20 @@ def safe_value(value):
             and not re.search(r'://|[\\/@]|[a-zA-Z0-9_-]{32,}', value))
 
 
+CARD_LABELS = {
+    'climate': {'power': '开关', 'mode': '模式', 'fan': '风速', 'temperature': '温度'},
+    'light': {'power': '开关', 'brightness': '亮度', 'color_temperature': '色温'},
+}
+
+
+def selected_cards(kind, cards):
+    if (not isinstance(cards, list) or
+            not all(isinstance(key, str) and key in CARD_LABELS[kind] for key in cards) or
+            len(cards) != len(set(cards))):
+        raise ValueError('invalid_base')
+    return list(cards)
+
+
 def validate_mapping(config, *, preview=False, allow_empty=False):
     if not isinstance(config, dict) or config.get('kind') not in ('climate', 'light'):
         raise ValueError('kind')
@@ -83,6 +97,17 @@ def validate_mapping(config, *, preview=False, allow_empty=False):
     interval = config.get('pulse_interval', .15)
     if type(interval) not in (int, float) or not 0 <= interval <= .5:
         raise ValueError('interval')
+    if 'cards' in config:
+        # The checked roles are authoritative, including on a resubmitted old form.
+        cards = selected_cards(config['kind'], config['cards'])
+        if not cards and not allow_empty and not preview:
+            raise ValueError('missing_tag')
+        config = {k: v for k, v in config.items()
+                  if k in ('name', 'kind', 'pulse_interval', 'cards')
+                  or (cards and k in ('state_entity', 'remote_device'))
+                  or any(k.startswith(role + '_') for role in cards)}
+        if cards and (config.get('state_entity') or any(config.get(k + '_state') for k in cards)):
+            allow_empty = True
     for key, domains in FIELDS.items():
         entity = config.get(key)
         if entity and (not isinstance(entity, str) or not re.fullmatch(r'(' + '|'.join(domains) + r')\.[a-z0-9_]+', entity)):
@@ -93,7 +118,7 @@ def validate_mapping(config, *, preview=False, allow_empty=False):
             raise ValueError('attribute')
     if not preview and not allow_empty and not any(config.get(k) for k in FIELDS if k != 'state_entity' and not k.endswith('_state')):
         raise ValueError('empty')
-    result = {k: v for k, v in config.items() if k in ('name', 'kind', 'pulse_interval')
+    result = {k: v for k, v in config.items() if k in ('name', 'kind', 'pulse_interval', 'cards')
               or ((k in FIELDS or k in ATTRIBUTE_FIELDS) and v)}
     for key in ACTION_FIELDS:
         if result.get(key, '').startswith('remote.') and not (preview and not config.get(key + '_command')):
@@ -396,12 +421,9 @@ def controls(hass, config, *, diagnostics=False):
                 cache[entity] = state(hass, config, field)
             states[field] = cache[entity]
     result = []
-    keys = [('power', '开关')]
-    if config['kind'] == 'climate':
-        keys += [('mode', '模式'), ('fan', '风速'), ('temperature', '温度')]
-    else:
-        keys += [('brightness', '亮度'), ('color_temperature', '色温')]
-    for key, label in keys:
+    labels = CARD_LABELS[config['kind']]
+    for key in config.get('cards', labels):
+        label = labels[key]
         power = key == 'power'
         choice = key in ('mode', 'fan')
         setter = states.get(key + ('_select' if choice else '_value'))
