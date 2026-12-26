@@ -265,28 +265,26 @@ class DeviceManager(NavigationMixin):
         if mapping.get('kind') in ('climate','light'):
             info['preview']=feedback_preview(self.hass,mapping)
         elif mapping.get('kind')=='custom':
-            info['preview']=json.dumps([dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),
-                source_entity=item.get('feedback') or item.get('entity') or '')
-                for c,item in zip(custom.controls(self.hass,mapping),mapping['controls'])],ensure_ascii=False)
+            info['preview']=json.dumps(editor.preview(self.hass,mapping),ensure_ascii=False)
         elif kind:
-            state=custom.snapshot(self.hass,self._draft['device_'+str(self._selected_slot)])
-            controls=devices.public(state) if state else []
+            slot=self._selected_slot
+            state=custom.snapshot(self.hass,self._draft['device_'+str(slot)])
             if not state or state.get('state')=='unavailable':
                 info['preview_problem']='设备不可用'
-            elif state.get('state')=='unknown':
+            elif state.get('state')=='unknown' and kind not in ('button','input_button','scene','script'):
                 info['preview_problem']='设备状态未知'
-            info['preview']=json.dumps([dict(label=c['label'],value=c.get('value'),unit=c.get('unit'),
-                source_entity=state['entity_id']) for c in controls if c.get('supported') or c.get('value') is not None],ensure_ascii=False)
-        extra=self._draft.get('extra_'+str(self._selected_slot))
+            overrides=self._draft.get('media_'+str(slot),{})
+            controls=media_actions.controls(state,overrides,self.hass) if state else []
+            selected=editor.select_native(self._draft,slot,controls)
+            info['preview']=json.dumps([dict(key=c['key'],label=c['label'],value=c.get('value'),
+                unit=c.get('unit'),source_entity=state['entity_id']) for c in selected],ensure_ascii=False)
+        slot=self._selected_slot
+        extra=self._draft.get('extra_'+str(slot))
+        preview=json.loads(info.get('preview','[]'))
         if extra:
-            base=json.loads(info.get('preview','[]'))
-            if not mapping:
-                chosen=editor.native_keys(self._draft,self._selected_slot)
-                if chosen is not None:
-                    base=[dict(key=c['key'],label=c['label'],value=c.get('value'),unit=c.get('unit'),source_entity=state['entity_id'])
-                          for c in controls if c['key'] in chosen]
-            aliases=self._draft.get('labels_'+str(self._selected_slot),{})
-            info['preview']=json.dumps(editor.ordered(base+editor.preview(self.hass,extra),extra,aliases),ensure_ascii=False)
+            preview=editor.ordered(preview+editor.preview(self.hass,extra),extra)
+        editor.display_names(self._draft,slot,preview)
+        info['preview']=json.dumps(preview,ensure_ascii=False)
         return self.async_show_menu(step_id='device',menu_options=options,description_placeholders=info)
     async def async_step_add(self,user_input=None):
         self._origin=None

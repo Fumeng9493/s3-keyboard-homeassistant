@@ -331,10 +331,11 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.commit(page)
         self.assertEqual(self.entry.options["device_3"], "switch.power")
         self.assertTrue((await self.slot(3))["configured"])
-        self.assertEqual((await self.slot(3))["controls"], [])
+        self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], ["power"])
         manager = await self.manager()
         menu = await manager.async_step_slot_3()
-        self.assertEqual(json.loads(menu["description_placeholders"]["preview"]), [])
+        preview, = json.loads(menu["description_placeholders"]["preview"])
+        self.assertEqual((preview["key"], preview["source_entity"]), ("power", "switch.power"))
         page = await manager.async_step_configure()
         self.assertEqual(editor_data(page), dict(base=[], items=[], order=[]))
         self.assertEqual(json.loads(page["description_placeholders"]["editor"])["aliases"], {})
@@ -724,7 +725,7 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.entry.options["custom_3"], dict(before, name="改名"))
                 self.assertEqual((await self.slot(3))["controls"], slot["controls"])
 
-    async def test_change_standard_source_saves_and_stays_without_reenabling_controls(self):
+    async def test_change_standard_source_restores_only_new_entity_controls(self):
         manager = await self.manager()
         await manager.async_step_slot_2()
         page = await manager.async_step_edit_device()
@@ -735,7 +736,8 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(page["step_id"], "edit_device")
             self.assertEqual(page["description_placeholders"]["original_entity"], "switch.power")
             self.assertEqual(self.entry.options["alias_2"], name)
-            self.assertEqual((await self.slot(2))["controls"], [])
+            self.assertEqual([c["key"] for c in (await self.slot(2))["controls"]], ["power"])
+            self.assertEqual(self.entry.options["extra_2"]["editor"]["base"], [])
 
     async def test_edit_new_combined_type_requires_controls_before_replacing_source(self):
         for icon in ("climate", "tv"):
@@ -802,7 +804,7 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.commit(await manager.async_step_edit_device(page["data_schema"](form)))
         self.assertNotIn("custom_3", self.entry.options)
         self.assertEqual(self.entry.options["scope_3"], "switch-id")
-        self.assertEqual((await self.slot(3))["controls"], [])
+        self.assertEqual([c["key"] for c in (await self.slot(3))["controls"]], ["power"])
 
     async def test_scope_follows_climate_preview_save_back_reopen_and_explicit_all(self):
         manager = await self.manager()

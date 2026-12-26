@@ -238,6 +238,7 @@ async function testTags(){
      panel.flow.description_placeholders.device_scope="tv";
      panel.render();await tick();
      assert.equal(root.querySelector(".scope select").value,"tv");
+     assert.equal(!!root.querySelector(".auto-hint"),standard);
      assert.equal(root.querySelectorAll(".tag,.function-picker,.base-list,.function-card,input[type=checkbox]").length,0);
      assert.equal(root.querySelectorAll(".tag-add").length,1);
      assert.equal(panel.editor.choose.value,"");assert.equal(panel.editor.used,0);
@@ -395,7 +396,10 @@ async function testTags(){
  assert.equal(panel.editor.used,0);assert.deepEqual([...submit()._editor.base],[]);
  assert.equal(root.querySelectorAll(".tag,.base-list,input[type=checkbox]").length,0);
  assert(!root.textContent.includes("标准功能"));
+ assert(root.querySelector(".auto-hint").textContent.includes("设备支持的功能和状态"));
+ assert(!root.querySelector("button.save").disabled);
  panel.editor.plus.click();
+ assert(!root.querySelector(".auto-hint"));
  update(tag("label"),"卧室音量","input");
  update(tag("mode"),"entity");update(tag("binding"),"volume");
  assert.deepEqual([...submit()._editor.base],["volume"]);

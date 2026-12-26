@@ -101,9 +101,33 @@ def native_keys(values, slot):
     extra = values.get('extra_' + suffix) or {}
     keys = extra.get('editor', {}).get('base')
     if (keys == [] and extra.get('controls') == [] and not values.get('custom_' + suffix)
-            and (values.get('device_' + suffix) or '').startswith('light.')):
+            and custom.entity_id(values.get('device_' + suffix), devices.DOMAINS)):
         return None
     return keys
+
+
+def select_native(values, slot, controls):
+    """Keep explicit layouts in order. Automatic layouts need real actions or readings."""
+    keys = native_keys(values, slot)
+    if keys is not None:
+        by_key = {c['key']: c for c in controls}
+        return [by_key[key] for key in keys if key in by_key]
+    if values.get('custom_' + str(slot)):
+        return controls
+    return [c for c in controls if c.get('supported') or c.get('value') is not None]
+
+
+def display_names(values, slot, controls):
+    aliases = values.get('labels_' + str(slot), {})
+    tv = values.get('icon_' + str(slot)) == 'tv'
+    for control in controls:
+        key = control.get('key')
+        if tv and key == 'track':
+            control.update(label='选集',up_label='上一集',down_label='下一集',custom_label=True)
+        if tv and key == 'source':
+            control.update(label='信号源',custom_label=True)
+        if aliases.get(key):
+            control.update(label=aliases[key],custom_label=True)
 
 
 def ordered(controls, extra, aliases=None):
@@ -127,7 +151,7 @@ def build(hass, data, name, category, interval, *, kind='custom', entity='', pre
     settings = tag_layout(data,legacy) if extra and ('order' in data or 'names' in data) else {}
     if not items:
         if kind=='standard':
-            # Only legacy submissions omit base. An explicit [] must stay empty.
+            # Preserve [] for the editor. Resolve native capabilities at read time.
             if 'base' not in data:return None
         else:
             if not extra or data.get('base')==[]:raise ValueError('missing_tag')

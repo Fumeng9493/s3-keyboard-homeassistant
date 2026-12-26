@@ -18,7 +18,7 @@ def options(attrs, key):
 
 def flags(attrs):
     value=attrs.get('supported_features')
-    return value if type(value) is int and value>=0 else 0
+    return int(value) if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 MAX_DEVICES=6
@@ -108,8 +108,9 @@ def controls_for(state):
             add('humidity','设定湿度',humidity,supported=humidity is not None,minimum=a.get('min_humidity',30),maximum=a.get('max_humidity',99),step=1,unit='%')
     elif domain=='light':
         modes=options(a,'supported_color_modes')
+        dimmable=any(x not in ('onoff','unknown') for x in modes)
         brightness=numeric_attribute(a.get('brightness'))
-        add('brightness','亮度',round(brightness*100/255) if brightness is not None and 0<=brightness<=255 else 0 if status=='off' else None,supported=any(x not in ('onoff','unknown') for x in modes),minimum=0,maximum=100,step=5,unit='%')
+        add('brightness','亮度',round(brightness*100/255) if brightness is not None and 0<=brightness<=255 else 0 if status=='off' and dimmable else None,supported=dimmable,minimum=0,maximum=100,step=5,unit='%')
         kelvin=numeric_attribute(a.get('color_temp_kelvin'))
         mired=numeric_attribute(a.get('color_temp'))
         if kelvin is None and mired and mired>0:kelvin=round(1e6/mired)

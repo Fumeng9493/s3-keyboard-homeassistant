@@ -169,18 +169,17 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
         if not entity:slots.append({'slot':number,'configured':False});continue
         if not user.permissions.check_entity(entity,POLICY_READ):
             slots.append({'slot':number,'configured':True,'available':False,'reason':'not_authorized'});continue
-        state=hass.states.get(entity)
-        if state is None:
-            slots.append({'slot':number,'configured':True,'entity_id':entity,'available':False,'reason':'not_found'});continue
-        snapshot=state.as_dict();attrs=dict(snapshot.get('attributes',{}))
-        if entity.split('.')[0] in ('climate','water_heater'):
-            units=getattr(getattr(hass,'config',None),'units',None)
-            if units is not None:attrs['temperature_unit']=units.temperature_unit
-        snapshot=dict(snapshot,attributes=attrs)
         overrides=values.get('media_'+str(number),{})
         if not all(user.permissions.check_entity(e,POLICY_READ) for e in media_actions.entities(overrides)):
             slots.append({'slot':number,'configured':True,'available':False,'reason':'not_authorized'});continue
-        controls=media_actions.controls(snapshot,overrides)
+        snapshot=custom.snapshot(hass,entity)
+        if snapshot is None:
+            # Explicit independent tags may still work while their main entity is missing.
+            slots.append(dict(slot=number,configured=True,entity_id=entity,kind=entity.partition('.')[0],
+                name=values.get('alias_'+str(number)) or entity,controls=[],available=False,reason='not_found'))
+            continue
+        attrs=snapshot.get('attributes',{})
+        controls=media_actions.controls(snapshot,overrides,hass)
         if snapshot['state']=='unavailable':
             for c in controls:c.update(value=None,supported=False)
         elif snapshot['state']=='unknown' and entity.partition('.')[0] not in ('button','input_button','scene','script'):
@@ -200,25 +199,19 @@ def panel_payload(hass,entry,user,serial=None,only_slot=None):
         slot=payload['slot']
         extra=values.get('extra_'+str(slot))
         if extra and 'controls' in payload:
-            base_keys=editor.native_keys(values,slot)
-            if base_keys is not None:
-                by_key={c['key']:c for c in payload['controls']}
-                payload['controls']=[by_key[k] for k in base_keys if k in by_key]
+            payload['controls']=editor.select_native(values,slot,payload['controls'])
             more=custom.controls(hass,extra)
             for item in more:
                 item['custom_label']=True
                 apply_pending(pending,(serial,'custom_'+str(slot),item['key']),item)
                 if remote:remote.decorate(values,slot,extra,'custom',item)
+            if not values.get('custom_'+str(slot)) and not payload['controls']:
+                payload['available']=False
             payload['controls']=editor.ordered(payload['controls']+more,extra)
-            payload['available']=payload.get('available',False) or any(c.get('supported') or c.get('value') is not None for c in more)
-        aliases=values.get('labels_'+str(payload['slot']),{})
-        for control in payload.get('controls',[]):
-            if values.get('icon_'+str(payload['slot']))=='tv':
-                if control['key']=='track':
-                    control.update(label='选集',up_label='上一集',down_label='下一集',custom_label=True)
-                if control['key']=='source':control.update(label='信号源',custom_label=True)
-            if aliases.get(control['key']):
-                control.update(label=aliases[control['key']],custom_label=True)
+            if any(c.get('supported') or c.get('value') is not None for c in more):
+                payload['available']=True
+                payload.pop('reason',None)
+        editor.display_names(values,slot,payload.get('controls',[]))
         payload['icon']=normalized(values.get('icon_'+str(payload['slot']),'default'))
     return {'schema':SCHEMA_VERSION,'panel_id':entry.entry_id,'name':values.get('name',entry.title),'slots':slots}
 
@@ -346,12 +339,12 @@ class KeyboardPanelView(HomeAssistantView):
                 record=panel['pending'].get((entity,option))
                 prior=record['value'] if record and record['expires']>time.monotonic() else None
                 overrides=values.get('media_'+str(slot),{})
-                baseline=next((item.get('value') for item in media_actions.controls(snapshot,overrides) if item['key']==option),None)
+                baseline=next((item.get('value') for item in media_actions.controls(snapshot,overrides,self.hass) if item['key']==option),None)
                 if record:
                     probe={'value':baseline}
                     apply_pending(panel['pending'], (entity,option), probe)
                     if not probe.get('pending'):prior=record=None
-                requests,value=media_actions.plan(snapshot,option,body,overrides,prior)
+                requests,value=media_actions.plan(snapshot,option,body,overrides,prior,self.hass)
                 if not all(user.permissions.check_entity(data['entity_id'],POLICY_CONTROL) and user.permissions.check_entity(data['entity_id'],POLICY_READ) for _,_,data in requests):
                     return self.json_message('Entity access denied',status_code=403)
                 async with asyncio.timeout(12):

@@ -57,7 +57,7 @@ class NavigationMixin:
     @staticmethod
     def _page_identity(result):
         info=result.get('description_placeholders') or {}
-        transient=('preview','editor','device_scope','scope_entities','original_entity','original_icon')
+        transient=('preview','preview_problem','editor','device_scope','scope_entities','original_entity','original_icon')
         return result.get('step_id'),tuple(sorted((k,v) for k,v in info.items() if k not in transient))
     def _nav_record(self,result):
         if not getattr(self,'_manager',False):return result

@@ -25,7 +25,7 @@ if os.environ.get('PUBLISH_RELEASE')=='1':
  try:release=request(api+'/releases/tags/'+version)
  except urllib.error.HTTPError as error:
   if error.code!=404:raise
-  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'标准灯光未添加标签时，键盘自动使用灯具支持的开关、亮度和色温等功能，已有自定义标签继续生效。反馈检查区分暂无控制项、状态未知和设备不可用。切换类功能默认顺时针选上一项，逆时针选下一项。已自定义的提示保持不变。升级后请重启 Home Assistant 并刷新侧栏页面。','draft':False,'prerelease':False}).encode(),'POST')
+  release=request(api+'/releases',json.dumps({'tag_name':version,'target_commitish':os.environ['GITHUB_SHA'],'name':'DialtaroKeyX1 '+version,'body':'修复所有标准设备保存空标签后没有控制项或反馈的问题。升级后自动按实体能力显示功能和状态，无需重建。添加标签后只显示所选标签，组合设备仍需至少一个标签。修复部分设备功能识别、电视和音箱播放动作预览与离线处理。升级后请重启 Home Assistant 并刷新侧栏页面。','draft':False,'prerelease':False}).encode(),'POST')
  if not any(a['name']==archive.name for a in release.get('assets',[])):
   request(release['upload_url'].split('{')[0]+'?name='+archive.name,archive.read_bytes(),'POST','application/zip')
  print('Published:',release['html_url'])
