@@ -1,0 +1,424 @@
+{
+  "title": "DialtaroKeyX1",
+  "config": {
+    "step": {
+      "user": {
+        "title": "DialtaroKeyX1"
+      },
+      "mapping": {
+        "title": "组合设备设置",
+        "data": {
+          "name": "设备显示名称",
+          "power_on": "开机动作",
+          "power_off": "关机动作",
+          "power_state": "电源状态反馈（可选）",
+          "mode_select": "模式选择实体",
+          "mode_up": "模式上一项按钮",
+          "mode_down": "模式下一项按钮",
+          "fan_select": "风速选择实体",
+          "fan_up": "风速增加按钮",
+          "fan_down": "风速减小按钮",
+          "temperature_value": "设定温度（数值或档位）",
+          "temperature_state": "设定温度反馈",
+          "temperature_up": "温度升高按钮",
+          "temperature_down": "温度降低按钮",
+          "brightness_value": "亮度数值实体",
+          "brightness_up": "亮度增加按钮",
+          "brightness_down": "亮度减小按钮",
+          "color_temperature_value": "色温数值实体",
+          "color_temperature_up": "色温增加按钮",
+          "color_temperature_down": "色温减小按钮",
+          "pulse_interval": "连续按钮间隔（0–0.5 秒）",
+          "_nav": "页面导航",
+          "state_entity": "整机状态来源",
+          "mode_state": "模式状态反馈（可选）",
+          "fan_state": "风速状态反馈（可选）",
+          "brightness_state": "亮度反馈",
+          "color_temperature_state": "色温反馈",
+          "remote_device": "遥控目标名称（可选）",
+          "temperature_attribute": "设定温度属性",
+          "temperature_up_command": "温度升高指令名",
+          "temperature_down_command": "温度降低指令名",
+          "power_attribute": "开关属性",
+          "power_on_command": "开机指令名",
+          "power_off_command": "关机指令名",
+          "fan_attribute": "风速属性",
+          "fan_up_command": "风速增加指令名",
+          "fan_down_command": "风速减小指令名",
+          "mode_attribute": "模式属性",
+          "mode_up_command": "模式上一项指令名",
+          "mode_down_command": "模式下一项指令名",
+          "brightness_attribute": "亮度属性",
+          "brightness_up_command": "亮度增加指令名",
+          "brightness_down_command": "亮度减小指令名",
+          "color_temperature_attribute": "色温属性",
+          "color_temperature_up_command": "色温增加指令名",
+          "color_temperature_down_command": "色温减小指令名"
+        }
+      },
+      "custom": {
+        "title": "自定义设备",
+        "data": {
+          "name": "设备名称",
+          "category": "显示类别",
+          "count": "控制项数量（1–8）",
+          "pulse_interval": "连续按钮间隔（秒）",
+          "_nav": "页面导航"
+        }
+      },
+      "control": {
+        "title": "控制项设置",
+        "data": {
+          "label": "此项显示名称（最多5字）",
+          "mode": "操作方式",
+          "entity": "功能来源实体",
+          "up": "单击 / 顺时针动作",
+          "down": "逆时针动作",
+          "feedback": "状态反馈实体（可选）",
+          "up_label": "顺时针提示",
+          "down_label": "逆时针提示",
+          "unit": "显示单位",
+          "_nav": "页面导航",
+          "feedback_attribute": "反馈属性",
+          "role": "空调功能类型",
+          "up_command": "单击 / 顺时针指令",
+          "down_command": "逆时针指令名",
+          "up_remote_device": "单击 / 顺时针遥控目标（可选）",
+          "down_remote_device": "逆时针遥控目标（可选）"
+        }
+      },
+      "feature": {
+        "title": "选择实体功能",
+        "data": {
+          "feature": "功能",
+          "_nav": "页面导航"
+        }
+      },
+      "devices": {
+        "title": "键盘设备列表",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
+      "device": {
+        "title": "设备设置",
+        "description": "{device}",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
+      "add": {
+        "title": "添加一台设备",
+        "data": {
+          "slot": "对应按键",
+          "name": "设备显示名称",
+          "kind": "配置方式",
+          "entity": "标准实体",
+          "_nav": "页面导航",
+          "icon": "键盘功能"
+        }
+      },
+      "standard": {
+        "title": "标准设备控制项",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
+      "edit_device": {
+        "title": "设备基本设置",
+        "data": {
+          "slot": "对应按键",
+          "name": "设备显示名称",
+          "kind": "配置方式",
+          "entity": "标准实体",
+          "_nav": "页面导航",
+          "icon": "键盘功能"
+        }
+      },
+      "identity": {
+        "title": "名称与对应按键",
+        "data": {
+          "slot": "对应按键",
+          "name": "设备显示名称",
+          "_nav": "页面导航"
+        }
+      },
+      "remove": {
+        "title": "删除设备",
+        "description": "{device}",
+        "data": {
+          "confirm": "确认删除此设备",
+          "_nav": "页面导航"
+        }
+      },
+      "remote": {
+        "title": "遥控设定与校准",
+        "data": {
+          "enabled": "无反馈时使用遥控记忆",
+          "initial_power": "校准开关设定",
+          "temperature_min": "最低温度",
+          "temperature_max": "最高温度",
+          "temperature_step": "每次温度按钮的步长",
+          "initial_temperature": "校准温度设定",
+          "mode_choices": "模式循环顺序（逗号分隔）",
+          "initial_mode": "校准模式设定",
+          "fan_choices": "风速循环顺序（逗号分隔）",
+          "initial_fan": "校准风速设定",
+          "calibrate": "重新校准并覆盖遥控记忆",
+          "_nav": "页面导航"
+        }
+      },
+      "media": {
+        "title": "影音播放动作",
+        "data": {
+          "play": "播放音乐 / 继续播放",
+          "pause": "暂停播放",
+          "next": "下一曲",
+          "previous": "上一曲"
+        }
+      }
+    },
+    "error": {
+      "confirm_removal": "请先勾选“确认删除此设备”。",
+      "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
+      "invalid_mapping": "请检查实体、反馈属性和操作方向。遥控器至少需要一个指令名。",
+      "invalid_device": "请选择空闲按键；检查名称、实体和配置方式，标准设备不能重复。",
+      "invalid_remote": "请检查温度范围、步长和初始值；模式/风速初始值必须包含在对应循环列表中。",
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "请选择反馈来源和对应的状态属性。",
+      "invalid_command": "请为遥控器填写有效的指令名称。",
+      "missing_action": "请至少配置一个可执行的动作。",
+      "control_limit": "每台设备最多 8 个标签。",
+      "invalid_base": "请检查标签的功能和顺序。",
+      "invalid_feature": "设备不支持所选功能，请重新选择。",
+      "invalid_label": "请输入 1–5 个字的标签，单位最多 8 个字。",
+      "missing_tag": "请至少添加一个标签。",
+      "invalid_step": "请检查调节步长，百分比和色温需为正整数。",
+      "missing_feedback": "请为只读标签选择显示内容。"
+    },
+    "abort": {
+      "single_instance_allowed": "已添加 DialtaroKeyX1，请打开现有配置。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "修改键盘设备位",
+        "data": {
+          "device_1": "设备位1标准实体",
+          "device_2": "设备位2标准实体",
+          "device_3": "设备位3标准实体",
+          "device_4": "设备位4标准实体",
+          "device_5": "设备位5标准实体",
+          "device_6": "设备位6标准实体",
+          "kind_1": "设备位1配置方式",
+          "kind_2": "设备位2配置方式",
+          "kind_3": "设备位3配置方式",
+          "kind_4": "设备位4配置方式",
+          "kind_5": "设备位5配置方式",
+          "kind_6": "设备位6配置方式",
+          "alias_1": "设备位1显示名称（可选）",
+          "alias_2": "设备位2显示名称（可选）",
+          "alias_3": "设备位3显示名称（可选）",
+          "alias_4": "设备位4显示名称（可选）",
+          "alias_5": "设备位5显示名称（可选）",
+          "alias_6": "设备位6显示名称（可选）",
+          "_nav": "页面导航"
+        }
+      },
+      "mapping": {
+        "title": "组合设备设置",
+        "data": {
+          "name": "设备显示名称",
+          "power_on": "开机动作",
+          "power_off": "关机动作",
+          "power_state": "电源状态反馈（可选）",
+          "mode_select": "模式选择实体",
+          "mode_up": "模式上一项按钮",
+          "mode_down": "模式下一项按钮",
+          "fan_select": "风速选择实体",
+          "fan_up": "风速增加按钮",
+          "fan_down": "风速减小按钮",
+          "temperature_value": "设定温度（数值或档位）",
+          "temperature_state": "设定温度反馈",
+          "temperature_up": "温度升高按钮",
+          "temperature_down": "温度降低按钮",
+          "brightness_value": "亮度数值实体",
+          "brightness_up": "亮度增加按钮",
+          "brightness_down": "亮度减小按钮",
+          "color_temperature_value": "色温数值实体",
+          "color_temperature_up": "色温增加按钮",
+          "color_temperature_down": "色温减小按钮",
+          "pulse_interval": "连续按钮间隔（0–0.5 秒）",
+          "_nav": "页面导航",
+          "state_entity": "整机状态来源",
+          "mode_state": "模式状态反馈（可选）",
+          "fan_state": "风速状态反馈（可选）",
+          "brightness_state": "亮度反馈",
+          "color_temperature_state": "色温反馈",
+          "remote_device": "遥控目标名称（可选）",
+          "temperature_attribute": "设定温度属性",
+          "temperature_up_command": "温度升高指令名",
+          "temperature_down_command": "温度降低指令名",
+          "power_attribute": "开关属性",
+          "power_on_command": "开机指令名",
+          "power_off_command": "关机指令名",
+          "fan_attribute": "风速属性",
+          "fan_up_command": "风速增加指令名",
+          "fan_down_command": "风速减小指令名",
+          "mode_attribute": "模式属性",
+          "mode_up_command": "模式上一项指令名",
+          "mode_down_command": "模式下一项指令名",
+          "brightness_attribute": "亮度属性",
+          "brightness_up_command": "亮度增加指令名",
+          "brightness_down_command": "亮度减小指令名",
+          "color_temperature_attribute": "色温属性",
+          "color_temperature_up_command": "色温增加指令名",
+          "color_temperature_down_command": "色温减小指令名"
+        }
+      },
+      "custom": {
+        "title": "自定义设备",
+        "data": {
+          "name": "设备名称",
+          "category": "显示类别",
+          "count": "控制项数量（1–8）",
+          "pulse_interval": "连续按钮间隔（秒）",
+          "_nav": "页面导航"
+        }
+      },
+      "control": {
+        "title": "控制项设置",
+        "data": {
+          "label": "此项显示名称（最多5字）",
+          "mode": "操作方式",
+          "entity": "功能来源实体",
+          "up": "单击 / 顺时针动作",
+          "down": "逆时针动作",
+          "feedback": "状态反馈实体（可选）",
+          "up_label": "顺时针提示",
+          "down_label": "逆时针提示",
+          "unit": "显示单位",
+          "_nav": "页面导航",
+          "feedback_attribute": "反馈属性",
+          "role": "空调功能类型",
+          "up_command": "单击 / 顺时针指令",
+          "down_command": "逆时针指令名",
+          "up_remote_device": "单击 / 顺时针遥控目标（可选）",
+          "down_remote_device": "逆时针遥控目标（可选）"
+        }
+      },
+      "feature": {
+        "title": "选择实体功能",
+        "data": {
+          "feature": "功能",
+          "_nav": "页面导航"
+        }
+      },
+      "devices": {
+        "title": "键盘设备列表",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
+      "device": {
+        "title": "设备设置",
+        "description": "{device}",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
+      "add": {
+        "title": "添加一台设备",
+        "data": {
+          "slot": "对应按键",
+          "name": "设备显示名称",
+          "kind": "配置方式",
+          "entity": "标准实体",
+          "_nav": "页面导航",
+          "icon": "键盘功能"
+        }
+      },
+      "standard": {
+        "title": "标准设备控制项",
+        "data": {
+          "_nav": "页面导航"
+        }
+      },
+      "edit_device": {
+        "title": "设备基本设置",
+        "data": {
+          "slot": "对应按键",
+          "name": "设备显示名称",
+          "kind": "配置方式",
+          "entity": "标准实体",
+          "_nav": "页面导航",
+          "icon": "键盘功能"
+        }
+      },
+      "identity": {
+        "title": "名称与对应按键",
+        "data": {
+          "slot": "对应按键",
+          "name": "设备显示名称",
+          "_nav": "页面导航"
+        }
+      },
+      "remove": {
+        "title": "删除设备",
+        "description": "{device}",
+        "data": {
+          "confirm": "确认删除此设备",
+          "_nav": "页面导航"
+        }
+      },
+      "remote": {
+        "title": "遥控设定与校准",
+        "data": {
+          "enabled": "无反馈时使用遥控记忆",
+          "initial_power": "校准开关设定",
+          "temperature_min": "最低温度",
+          "temperature_max": "最高温度",
+          "temperature_step": "每次温度按钮的步长",
+          "initial_temperature": "校准温度设定",
+          "mode_choices": "模式循环顺序（逗号分隔）",
+          "initial_mode": "校准模式设定",
+          "fan_choices": "风速循环顺序（逗号分隔）",
+          "initial_fan": "校准风速设定",
+          "calibrate": "重新校准并覆盖遥控记忆",
+          "_nav": "页面导航"
+        }
+      },
+      "media": {
+        "title": "影音播放动作",
+        "data": {
+          "play": "播放音乐 / 继续播放",
+          "pause": "暂停播放",
+          "next": "下一曲",
+          "previous": "上一曲"
+        }
+      }
+    },
+    "error": {
+      "confirm_removal": "请先勾选“确认删除此设备”。",
+      "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
+      "invalid_mapping": "请检查实体、反馈属性和操作方向。遥控器至少需要一个指令名。",
+      "invalid_device": "请选择空闲按键；检查名称、实体和配置方式，标准设备不能重复。",
+      "invalid_remote": "请检查温度范围、步长和初始值；模式/风速初始值必须包含在对应循环列表中。",
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "请选择反馈来源和对应的状态属性。",
+      "invalid_command": "请为遥控器填写有效的指令名称。",
+      "missing_action": "请至少配置一个可执行的动作。",
+      "control_limit": "每台设备最多 8 个标签。",
+      "invalid_base": "请检查标签的功能和顺序。",
+      "invalid_feature": "设备不支持所选功能，请重新选择。",
+      "invalid_label": "请输入 1–5 个字的标签，单位最多 8 个字。",
+      "missing_tag": "请至少添加一个标签。",
+      "invalid_step": "请检查调节步长，百分比和色温需为正整数。",
+      "missing_feedback": "请为只读标签选择显示内容。"
+    },
+    "abort": {
+      "inactive_entry": "请打开首个已启用的 DialtaroKeyX1 配置。"
+    }
+  }
+}

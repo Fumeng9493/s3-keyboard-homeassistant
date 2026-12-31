@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+secrets.yaml
+.storage/
+*.log
+
+# Private product components and generated artifacts
+firmware*/
+desktop/
+models/
+runtime/
+pcb/
+gerber/
+production/
+*.bin
+*.elf
+*.zip
+*.pem
+*.key
+build/
+dist/

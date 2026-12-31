@@ -1,0 +1,424 @@
+{
+  "title": "DialtaroKeyX1",
+  "config": {
+    "step": {
+      "user": {
+        "title": "DialtaroKeyX1"
+      },
+      "mapping": {
+        "title": "Composite device",
+        "data": {
+          "name": "设备显示名称",
+          "power_on": "开机动作",
+          "power_off": "关机动作",
+          "power_state": "电源状态反馈（可选）",
+          "mode_select": "模式选择实体",
+          "mode_up": "模式上一项按钮",
+          "mode_down": "模式下一项按钮",
+          "fan_select": "风速选择实体",
+          "fan_up": "风速增加按钮",
+          "fan_down": "风速减小按钮",
+          "temperature_value": "Setpoint (number or option)",
+          "temperature_state": "Setpoint feedback",
+          "temperature_up": "温度升高按钮",
+          "temperature_down": "温度降低按钮",
+          "brightness_value": "亮度数值实体",
+          "brightness_up": "亮度增加按钮",
+          "brightness_down": "亮度减小按钮",
+          "color_temperature_value": "色温数值实体",
+          "color_temperature_up": "色温增加按钮",
+          "color_temperature_down": "色温减小按钮",
+          "pulse_interval": "连续按钮间隔（0–0.5 秒）",
+          "_nav": "Page navigation",
+          "state_entity": "Device state source",
+          "mode_state": "Mode feedback entity",
+          "fan_state": "Fan feedback entity",
+          "brightness_state": "Brightness feedback",
+          "color_temperature_state": "Color temperature feedback",
+          "remote_device": "Remote device name (optional)",
+          "temperature_attribute": "Setpoint attribute",
+          "temperature_up_command": "Setpoint up command name",
+          "temperature_down_command": "Setpoint down command name",
+          "power_attribute": "Power attribute",
+          "power_on_command": "Power on command name",
+          "power_off_command": "Power off command name",
+          "fan_attribute": "Fan speed attribute",
+          "fan_up_command": "Fan speed up command name",
+          "fan_down_command": "Fan speed down command name",
+          "mode_attribute": "Mode attribute",
+          "mode_up_command": "Mode up command name",
+          "mode_down_command": "Mode down command name",
+          "brightness_attribute": "Brightness attribute",
+          "brightness_up_command": "Brightness up command name",
+          "brightness_down_command": "Brightness down command name",
+          "color_temperature_attribute": "Color temperature attribute",
+          "color_temperature_up_command": "Color temperature up command name",
+          "color_temperature_down_command": "Color temperature down command name"
+        }
+      },
+      "custom": {
+        "title": "Custom device",
+        "data": {
+          "name": "Device name",
+          "category": "Display category",
+          "count": "Number of controls (1–8)",
+          "pulse_interval": "Repeat interval in seconds (0–0.5)",
+          "_nav": "Page navigation"
+        }
+      },
+      "control": {
+        "title": "Control settings",
+        "data": {
+          "label": "Control label (1–5 characters)",
+          "mode": "Control mode",
+          "entity": "Source entity",
+          "up": "Click / clockwise action",
+          "down": "Counterclockwise action",
+          "feedback": "Reported state entity (optional)",
+          "up_label": "Clockwise hint",
+          "down_label": "Counterclockwise hint",
+          "unit": "Display unit",
+          "_nav": "Page navigation",
+          "feedback_attribute": "Feedback attribute",
+          "role": "AC control role",
+          "up_command": "Click / clockwise command",
+          "down_command": "Counterclockwise command name",
+          "up_remote_device": "Click / clockwise remote target (optional)",
+          "down_remote_device": "Counterclockwise remote target (optional)"
+        }
+      },
+      "feature": {
+        "title": "Select entity feature",
+        "data": {
+          "feature": "Feature",
+          "_nav": "Page navigation"
+        }
+      },
+      "devices": {
+        "title": "Keyboard devices",
+        "data": {
+          "_nav": "Page navigation"
+        }
+      },
+      "device": {
+        "title": "Device settings",
+        "description": "{device}",
+        "data": {
+          "_nav": "Page navigation"
+        }
+      },
+      "add": {
+        "title": "Add one device",
+        "data": {
+          "slot": "Assigned key",
+          "name": "Display name",
+          "kind": "Configuration method",
+          "entity": "标准实体",
+          "_nav": "Page navigation",
+          "icon": "Keyboard function"
+        }
+      },
+      "standard": {
+        "title": "Standard device controls",
+        "data": {
+          "_nav": "Navigation"
+        }
+      },
+      "edit_device": {
+        "title": "设备基本设置",
+        "data": {
+          "slot": "Assigned key",
+          "name": "Display name",
+          "kind": "Configuration method",
+          "entity": "标准实体",
+          "_nav": "Page navigation",
+          "icon": "Keyboard function"
+        }
+      },
+      "identity": {
+        "title": "Name and assigned key",
+        "data": {
+          "slot": "Assigned key",
+          "name": "Display name",
+          "_nav": "Page navigation"
+        }
+      },
+      "remove": {
+        "title": "Remove device",
+        "description": "{device}",
+        "data": {
+          "confirm": "Confirm removal of this device",
+          "_nav": "Page navigation"
+        }
+      },
+      "remote": {
+        "title": "Remote settings and calibration",
+        "data": {
+          "enabled": "Use remote memory for controls without feedback",
+          "initial_power": "校准开关设定",
+          "temperature_min": "最低温度",
+          "temperature_max": "最高温度",
+          "temperature_step": "每次温度按钮的步长",
+          "initial_temperature": "校准温度设定",
+          "mode_choices": "模式循环顺序（逗号分隔）",
+          "initial_mode": "校准模式设定",
+          "fan_choices": "风速循环顺序（逗号分隔）",
+          "initial_fan": "校准风速设定",
+          "calibrate": "重新校准并覆盖遥控记忆",
+          "_nav": "页面导航"
+        }
+      },
+      "media": {
+        "title": "影音播放动作",
+        "data": {
+          "play": "播放音乐 / 继续播放",
+          "pause": "暂停播放",
+          "next": "下一曲",
+          "previous": "上一曲"
+        }
+      }
+    },
+    "error": {
+      "confirm_removal": "Confirm device removal first.",
+      "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
+      "invalid_mapping": "Check entities, feedback attributes and directions. Remotes need a command name.",
+      "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
+      "invalid_remote": "Invalid temperature range, step or choices.",
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "Select a matching feedback source and attribute.",
+      "invalid_command": "Enter a valid remote command name.",
+      "missing_action": "Configure at least one action.",
+      "control_limit": "Use up to 8 tags per device.",
+      "invalid_base": "Check the tag functions and order.",
+      "invalid_feature": "The device does not support this feature.",
+      "invalid_label": "Use 1–5 characters for the label and up to 8 for the unit.",
+      "missing_tag": "Add at least one tag.",
+      "invalid_step": "Check the step size. Use positive integers for percentages and color temperature.",
+      "missing_feedback": "Select a source for the read-only label."
+    },
+    "abort": {
+      "single_instance_allowed": "DialtaroKeyX1 is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Keyboard device slots",
+        "data": {
+          "device_1": "Slot 1 standard entity",
+          "kind_1": "Slot 1 configuration",
+          "alias_1": "Slot 1 display name (optional)",
+          "device_2": "Slot 2 standard entity",
+          "kind_2": "Slot 2 configuration",
+          "alias_2": "Slot 2 display name (optional)",
+          "device_3": "Slot 3 standard entity",
+          "kind_3": "Slot 3 configuration",
+          "alias_3": "Slot 3 display name (optional)",
+          "device_4": "Slot 4 standard entity",
+          "kind_4": "Slot 4 configuration",
+          "alias_4": "Slot 4 display name (optional)",
+          "device_5": "Slot 5 standard entity",
+          "kind_5": "Slot 5 configuration",
+          "alias_5": "Slot 5 display name (optional)",
+          "device_6": "Slot 6 standard entity",
+          "kind_6": "Slot 6 configuration",
+          "alias_6": "Slot 6 display name (optional)",
+          "_nav": "Page navigation"
+        }
+      },
+      "mapping": {
+        "title": "Composite device",
+        "data": {
+          "name": "设备显示名称",
+          "power_on": "开机动作",
+          "power_off": "关机动作",
+          "power_state": "电源状态反馈（可选）",
+          "mode_select": "模式选择实体",
+          "mode_up": "模式上一项按钮",
+          "mode_down": "模式下一项按钮",
+          "fan_select": "风速选择实体",
+          "fan_up": "风速增加按钮",
+          "fan_down": "风速减小按钮",
+          "temperature_value": "Setpoint (number or option)",
+          "temperature_state": "Setpoint feedback",
+          "temperature_up": "温度升高按钮",
+          "temperature_down": "温度降低按钮",
+          "brightness_value": "亮度数值实体",
+          "brightness_up": "亮度增加按钮",
+          "brightness_down": "亮度减小按钮",
+          "color_temperature_value": "色温数值实体",
+          "color_temperature_up": "色温增加按钮",
+          "color_temperature_down": "色温减小按钮",
+          "pulse_interval": "连续按钮间隔（0–0.5 秒）",
+          "_nav": "Page navigation",
+          "state_entity": "Device state source",
+          "mode_state": "Mode feedback entity",
+          "fan_state": "Fan feedback entity",
+          "brightness_state": "Brightness feedback",
+          "color_temperature_state": "Color temperature feedback",
+          "remote_device": "Remote device name (optional)",
+          "temperature_attribute": "Setpoint attribute",
+          "temperature_up_command": "Setpoint up command name",
+          "temperature_down_command": "Setpoint down command name",
+          "power_attribute": "Power attribute",
+          "power_on_command": "Power on command name",
+          "power_off_command": "Power off command name",
+          "fan_attribute": "Fan speed attribute",
+          "fan_up_command": "Fan speed up command name",
+          "fan_down_command": "Fan speed down command name",
+          "mode_attribute": "Mode attribute",
+          "mode_up_command": "Mode up command name",
+          "mode_down_command": "Mode down command name",
+          "brightness_attribute": "Brightness attribute",
+          "brightness_up_command": "Brightness up command name",
+          "brightness_down_command": "Brightness down command name",
+          "color_temperature_attribute": "Color temperature attribute",
+          "color_temperature_up_command": "Color temperature up command name",
+          "color_temperature_down_command": "Color temperature down command name"
+        }
+      },
+      "custom": {
+        "title": "Custom device",
+        "data": {
+          "name": "Device name",
+          "category": "Display category",
+          "count": "Number of controls (1–8)",
+          "pulse_interval": "Repeat interval in seconds (0–0.5)",
+          "_nav": "Page navigation"
+        }
+      },
+      "control": {
+        "title": "Control settings",
+        "data": {
+          "label": "Control label (1–5 characters)",
+          "mode": "Control mode",
+          "entity": "Source entity",
+          "up": "Click / clockwise action",
+          "down": "Counterclockwise action",
+          "feedback": "Reported state entity (optional)",
+          "up_label": "Clockwise hint",
+          "down_label": "Counterclockwise hint",
+          "unit": "Display unit",
+          "_nav": "Page navigation",
+          "feedback_attribute": "Feedback attribute",
+          "role": "AC control role",
+          "up_command": "Click / clockwise command",
+          "down_command": "Counterclockwise command name",
+          "up_remote_device": "Click / clockwise remote target (optional)",
+          "down_remote_device": "Counterclockwise remote target (optional)"
+        }
+      },
+      "feature": {
+        "title": "Select entity feature",
+        "data": {
+          "feature": "Feature",
+          "_nav": "Page navigation"
+        }
+      },
+      "devices": {
+        "title": "Keyboard devices",
+        "data": {
+          "_nav": "Page navigation"
+        }
+      },
+      "device": {
+        "title": "Device settings",
+        "description": "{device}",
+        "data": {
+          "_nav": "Page navigation"
+        }
+      },
+      "add": {
+        "title": "Add one device",
+        "data": {
+          "slot": "Assigned key",
+          "name": "Display name",
+          "kind": "Configuration method",
+          "entity": "标准实体",
+          "_nav": "Page navigation",
+          "icon": "Keyboard function"
+        }
+      },
+      "standard": {
+        "title": "Standard device controls",
+        "data": {
+          "_nav": "Navigation"
+        }
+      },
+      "edit_device": {
+        "title": "设备基本设置",
+        "data": {
+          "slot": "Assigned key",
+          "name": "Display name",
+          "kind": "Configuration method",
+          "entity": "标准实体",
+          "_nav": "Page navigation",
+          "icon": "Keyboard function"
+        }
+      },
+      "identity": {
+        "title": "Name and assigned key",
+        "data": {
+          "slot": "Assigned key",
+          "name": "Display name",
+          "_nav": "Page navigation"
+        }
+      },
+      "remove": {
+        "title": "Remove device",
+        "description": "{device}",
+        "data": {
+          "confirm": "Confirm removal of this device",
+          "_nav": "Page navigation"
+        }
+      },
+      "remote": {
+        "title": "Remote settings and calibration",
+        "data": {
+          "enabled": "Use remote memory for controls without feedback",
+          "initial_power": "校准开关设定",
+          "temperature_min": "最低温度",
+          "temperature_max": "最高温度",
+          "temperature_step": "每次温度按钮的步长",
+          "initial_temperature": "校准温度设定",
+          "mode_choices": "模式循环顺序（逗号分隔）",
+          "initial_mode": "校准模式设定",
+          "fan_choices": "风速循环顺序（逗号分隔）",
+          "initial_fan": "校准风速设定",
+          "calibrate": "重新校准并覆盖遥控记忆",
+          "_nav": "页面导航"
+        }
+      },
+      "media": {
+        "title": "影音播放动作",
+        "data": {
+          "play": "播放音乐 / 继续播放",
+          "pause": "暂停播放",
+          "next": "下一曲",
+          "previous": "上一曲"
+        }
+      }
+    },
+    "error": {
+      "confirm_removal": "Confirm device removal first.",
+      "invalid_devices": "请检查名称、配置方式及实体，标准设备不能重复。",
+      "invalid_mapping": "Check entities, feedback attributes and directions. Remotes need a command name.",
+      "invalid_device": "Select a free key, a valid name/entity, and avoid duplicate devices.",
+      "invalid_remote": "Invalid temperature range, step or choices.",
+      "configuration_incomplete": "请继续配置剩余控制项。",
+      "invalid_feedback": "Select a matching feedback source and attribute.",
+      "invalid_command": "Enter a valid remote command name.",
+      "missing_action": "Configure at least one action.",
+      "control_limit": "Use up to 8 tags per device.",
+      "invalid_base": "Check the tag functions and order.",
+      "invalid_feature": "The device does not support this feature.",
+      "invalid_label": "Use 1–5 characters for the label and up to 8 for the unit.",
+      "missing_tag": "Add at least one tag.",
+      "invalid_step": "Check the step size. Use positive integers for percentages and color temperature.",
+      "missing_feedback": "Select a source for the read-only label."
+    },
+    "abort": {
+      "inactive_entry": "Open the first enabled DialtaroKeyX1 entry."
+    }
+  }
+}
